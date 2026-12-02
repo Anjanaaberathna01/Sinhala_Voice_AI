@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from backend.stt_service import transcribe_audio
 from backend.tts_service import text_to_speech
+from backend.llm_service import generate_reply
 
 app = FastAPI(
     title="Sinhala Voice AI",
@@ -28,6 +29,9 @@ class SpeakRequest(BaseModel):
     text: str
     voice: str = "female"
 
+class ChatRequest(BaseModel):
+    message: str
+    voice: str = "female"
 
 def remove_file(path: str):
     if path and os.path.exists(path):
@@ -133,3 +137,45 @@ async def speak(
 
     except Exception as e:
         raise HTTPException(500, f"TTS failed: {str(e)}")
+
+@app.post("/chat")
+async def chat(req: ChatRequest):
+    if not req.message or not req.message.strip():
+        raise HTTPException(400, "Message cannot be empty")
+
+    voice = req.voice.strip().lower()
+
+    if voice not in ["male", "female"]:
+        raise HTTPException(400, "Voice must be male or female")
+
+    audio_path = None
+
+    try:
+        # Step 1: Gemini response
+        ai_response = generate_reply(req.message)
+
+        # Step 2: Sinhala TTS
+        audio_path = text_to_speech(ai_response, voice)
+
+        # Step 3: Read generated audio
+        with open(audio_path, "rb") as audio_file:
+            audio_data = audio_file.read()
+
+        # Step 4: Encode audio
+        import base64
+        audio_base64 = base64.b64encode(audio_data).decode("utf-8")
+
+        return {
+            "status": "success",
+            "user_message": req.message,
+            "ai_response": ai_response,
+            "voice": voice,
+            "audio_format": "wav",
+            "audio_base64": audio_base64
+        }
+
+    except Exception as e:
+        raise HTTPException(500, f"Chat processing failed: {str(e)}")
+
+    finally:
+        remove_file(audio_path)
