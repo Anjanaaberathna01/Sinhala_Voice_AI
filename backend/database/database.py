@@ -1,0 +1,102 @@
+
+import sqlite3
+from pathlib import Path
+
+# Project root directory
+BASE_DIR = Path(__file__).resolve().parents[2]
+
+# Database location
+DATA_DIR = BASE_DIR / "data"
+DB_PATH = DATA_DIR / "assistant.db"
+
+
+def get_connection():
+    """Create and return a SQLite database connection."""
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+    connection = sqlite3.connect(DB_PATH)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+
+    return connection
+
+
+def initialize_database():
+    """Initialize the Sinhala Voice AI database."""
+
+    with get_connection() as connection:
+
+        connection.executescript("""
+            CREATE TABLE IF NOT EXISTS conversations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_message TEXT NOT NULL,
+                assistant_response TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS user_memory (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                memory_key TEXT NOT NULL,
+                memory_value TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS tasks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                description TEXT,
+                status TEXT DEFAULT 'pending',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS reminders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                reminder_time DATETIME NOT NULL,
+                status TEXT DEFAULT 'pending',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS preferences (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                preference_key TEXT NOT NULL UNIQUE,
+                preference_value TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS agent_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                agent_name TEXT NOT NULL,
+                action TEXT NOT NULL,
+                status TEXT,
+                details TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_conversations_created
+            ON conversations(created_at);
+
+            CREATE INDEX IF NOT EXISTS idx_reminders_time
+            ON reminders(reminder_time);
+        """)
+
+    print("SQLite Database initialized successfully!")
+    print(f"Database location: {DB_PATH}")
+
+
+def save_conversation(user_message: str, assistant_response: str):
+    """Save a user message and AI response to SQLite."""
+
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            INSERT INTO conversations (
+                user_message,
+                assistant_response
+            )
+            VALUES (?, ?)
+            """,
+            (user_message, assistant_response)
+        )
+
+        return cursor.lastrowid

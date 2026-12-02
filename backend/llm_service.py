@@ -114,55 +114,79 @@ def _gemini_reply(history: list[dict]) -> str:
     return (response.text or "").strip()
 
 
+
 def generate_reply(user_message: str, private: bool = False) -> str:
-    """
-    private=True  -> කෙලින්ම Local (Ollama) පමණයි, Gemini එකට කිසිවක් යන්නේ නැහැ.
-    private=False -> Gemini first, fail වුණොත් Local.
-    """
     global _gemini_blocked_until
 
     clean_msg = (user_message or "").strip()
+
     if not clean_msg:
         return "මට මොකුත් ඇහුණේ නැහැ. ආයෙත් කියන්න පුළුවන්ද?"
 
-    with _lock:
-        _HISTORY.append({"role": "user", "content": clean_msg})
-        del _HISTORY[:-MAX_MESSAGES]  # history අසීමිතව වැඩි වීම නවත්වනවා
-        window = _build_window()
+    # PRIVATE CHAT
+    # Do not read or write normal conversation history.
+    if private:
+        private_history = [
+            {"role": "user", "content": clean_msg}
+        ]
 
+        try:
+            print("Private Chat: Using local model only.")
+            reply = _local_reply(private_history)
+
+            if reply:
+                return reply
+
+        except Exception as e:
+            print(f"Private local model failed: {e}")
+
+        return "සමාවෙන්න, දැන් පිළිතුරක් දෙන්න බැහැ. ආයෙත් උත්සාහ කරමුද?"
+
+    # NORMAL CHAT
+    with _lock:
+        _HISTORY.append({
+            "role": "user",
+            "content": clean_msg
+        })
+
+        del _HISTORY[:-MAX_MESSAGES]
+
+        window = _build_window()
         reply = ""
 
-        # 1. Gemini first (private නොවන, key එක තියෙන, cooldown එකේ නැති විට)
         use_gemini = (
-            not private
-            and not FORCE_LOCAL
+            not FORCE_LOCAL
             and client is not None
             and time.time() >= _gemini_blocked_until
         )
+
         if use_gemini:
             try:
                 print(f"Trying Gemini first: {GEMINI_MODEL}")
                 reply = _gemini_reply(window)
+
             except Exception as e:
-                _gemini_blocked_until = time.time() + GEMINI_COOLDOWN_SECONDS
-                print(
-                    f"Gemini failed ({e}). "
-                    f"Local model පාවිච්චි කරනවා, Gemini නැවත try කරන්නේ "
-                    f"තත්පර {GEMINI_COOLDOWN_SECONDS}කින් පසුව."
+                _gemini_blocked_until = (
+                    time.time() + GEMINI_COOLDOWN_SECONDS
                 )
 
-        # 2. Gemini නැත්නම් / fail වුණොත් / private නම් Local Ollama
+                print(f"Gemini failed: {e}")
+
         if not reply:
             try:
                 print(f"Using local model: {LOCAL_MODEL}")
                 reply = _local_reply(window)
+
             except Exception as e:
                 print(f"Local model failed: {e}")
 
-        # 3. දෙකම fail වුණොත්
         if not reply:
-            _HISTORY.pop()  # අසාර්ථක turn එක history එකෙන් අයින් කරනවා
+            _HISTORY.pop()
             return "සමාවෙන්න, දැන් පිළිතුරක් දෙන්න බැහැ. ආයෙත් උත්සාහ කරමුද?"
 
-        _HISTORY.append({"role": "assistant", "content": reply})
+        _HISTORY.append({
+            "role": "assistant",
+            "content": reply
+        })
+
         return reply

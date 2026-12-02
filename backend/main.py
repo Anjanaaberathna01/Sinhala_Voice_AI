@@ -14,6 +14,7 @@ from backend.stt_service import transcribe_audio
 from backend.tts_service import text_to_speech
 from backend.llm_service import generate_reply, clear_history
 from backend.tts_service import initialize_tts
+from backend.database.database import initialize_database, save_conversation
 
 app = FastAPI(
     title="Sinhala Voice AI",
@@ -23,12 +24,16 @@ app = FastAPI(
 
 @app.on_event("startup")
 async def startup_event():
-    print("\nInitializing Sinhala TTS...")
 
+    print("\nInitializing SQLite Database...")
+    initialize_database()
+
+    print("\nInitializing Sinhala TTS...")
     await run_in_threadpool(initialize_tts, "female")
 
-    print("Sinhala Voice AI is ready!")
-    
+    print("\nSinhala Voice AI is ready!")
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -221,12 +226,15 @@ async def chat(req: ChatRequest):
         print(f"TOTAL Time   : {total_time:.2f} seconds")
         print("======================================\n")
 
+
+        # Save only normal conversations
+        if not req.private:
+            await run_in_threadpool(
+                save_conversation,
+                req.message.strip(),
+                ai_response
+            )
         return {
-            "status": "success",
-            "user_message": req.message,
-            "ai_response": ai_response,
-            "voice": voice,
-            "audio_format": "wav",
             "audio_base64": audio_base64,
             "performance": {
                 "llm_seconds": round(llm_time, 3),
@@ -246,7 +254,9 @@ async def chat(req: ChatRequest):
 @app.post("/reset")
 async def reset():
     clear_history()
+
     return {
+        
         "status": "success",
         "message": "Conversation history cleared",
     }
