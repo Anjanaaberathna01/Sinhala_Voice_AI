@@ -100,3 +100,30 @@ def save_conversation(user_message: str, assistant_response: str):
         )
 
         return cursor.lastrowid
+
+
+def get_recent_conversations(limit: int = 10):
+    """Retrieve recent saved conversations."""
+
+    with get_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT
+                id,
+                user_message,
+                assistant_response,
+                created_at
+            FROM conversations
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (limit,)
+        ).fetchall()
+
+        return [dict(row) for row in reversed(rows)]
+
+def clear_conversations():
+    """Delete all saved conversations."""
+    with get_connection() as connection:
+        connection.execute("DELETE FROM conversations")
+    return True

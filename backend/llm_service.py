@@ -6,6 +6,7 @@ import time
 import urllib.request
 
 from dotenv import load_dotenv
+from backend.database.database import get_recent_conversations, clear_conversations, save_conversation
 
 try:
     genai = importlib.import_module("google.genai")
@@ -51,27 +52,52 @@ SYSTEM_INSTRUCTION = """
 - පරිශීලකයා ඉංග්‍රීසියෙන් පිළිතුරක් ඉල්ලුවොත් පමණක් ඉංග්‍රීසියෙන් පිළිතුරු දෙන්න.
 """
 
-# Conversation memory (දැනට සියලු clients අතර shared)
-_HISTORY: list[dict] = []
+
+# Persistent Conversation Memory
 MAX_MESSAGES = 12
 
 _lock = threading.Lock()
 _gemini_blocked_until = 0.0
 
 
-def clear_history() -> None:
-    """සංවාද මතකය මකනවා."""
-    with _lock:
-        _HISTORY.clear()
+def _build_window(current_user_message: str) -> list[dict]:
+    """Load recent saved conversations from SQLite."""
 
+    history = []
 
-def _build_window() -> list[dict]:
-    """අන්තිම MAX_MESSAGES messages ගන්නවා, ඒත් සැමවිටම 'user' message එකකින් පටන් ගන්නවා."""
-    window = list(_HISTORY[-MAX_MESSAGES:])
-    while window and window[0]["role"] != "user":
-        window.pop(0)
-    return window
+    try:
+        conversations = get_recent_conversations(
+            limit=MAX_MESSAGES // 2
+        )
 
+        for conversation in conversations:
+            history.append({
+                "role": "user",
+                "content": conversation["user_message"]
+            })
+
+            history.append({
+                "role": "assistant",
+                "content": conversation["assistant_response"]
+            })
+
+    except Exception as e:
+        print(f"Conversation history loading failed: {e}")
+
+    # Add the current message
+    history.append({
+        "role": "user",
+        "content": current_user_message
+    })
+
+    # Keep only the latest messages
+    history = history[-MAX_MESSAGES:]
+
+    # Always start with a user message
+    while history and history[0]["role"] != "user":
+        history.pop(0)
+
+    return history
 
 def _local_reply(history: list[dict]) -> str:
     messages = [{"role": "system", "content": SYSTEM_INSTRUCTION}] + history
@@ -115,6 +141,7 @@ def _gemini_reply(history: list[dict]) -> str:
 
 
 
+
 def generate_reply(user_message: str, private: bool = False) -> str:
     global _gemini_blocked_until
 
@@ -124,7 +151,7 @@ def generate_reply(user_message: str, private: bool = False) -> str:
         return "මට මොකුත් ඇහුණේ නැහැ. ආයෙත් කියන්න පුළුවන්ද?"
 
     # PRIVATE CHAT
-    # Do not read or write normal conversation history.
+    # No database history and no normal conversation memory.
     if private:
         private_history = [
             {"role": "user", "content": clean_msg}
@@ -144,14 +171,7 @@ def generate_reply(user_message: str, private: bool = False) -> str:
 
     # NORMAL CHAT
     with _lock:
-        _HISTORY.append({
-            "role": "user",
-            "content": clean_msg
-        })
-
-        del _HISTORY[:-MAX_MESSAGES]
-
-        window = _build_window()
+        window = _build_window(clean_msg)
         reply = ""
 
         use_gemini = (
@@ -181,12 +201,16 @@ def generate_reply(user_message: str, private: bool = False) -> str:
                 print(f"Local model failed: {e}")
 
         if not reply:
-            _HISTORY.pop()
             return "සමාවෙන්න, දැන් පිළිතුරක් දෙන්න බැහැ. ආයෙත් උත්සාහ කරමුද?"
 
-        _HISTORY.append({
-            "role": "assistant",
-            "content": reply
-        })
-
         return reply
+
+def clear_history():
+    """Clear all saved normal conversations."""
+    try:
+        clear_conversations()
+        print("Conversation history cleared successfully.")
+        return True
+    except Exception as e:
+        print(f"Failed to clear conversation history: {e}")
+        return False
