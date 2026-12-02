@@ -127,3 +127,80 @@ def clear_conversations():
     with get_connection() as connection:
         connection.execute("DELETE FROM conversations")
     return True
+
+def save_memory(memory_key: str, memory_value: str):
+    """Save a new memory or update an existing memory."""
+
+    with get_connection() as connection:
+        connection.execute(
+            """
+            INSERT INTO user_memory (memory_key, memory_value)
+            VALUES (?, ?)
+            ON CONFLICT(memory_key)
+            DO UPDATE SET
+                memory_value = excluded.memory_value,
+                updated_at = CURRENT_TIMESTAMP
+            """,
+            (memory_key, memory_value)
+        )
+
+    return True
+
+
+def get_all_memories():
+    """Retrieve all saved user memories."""
+
+    with get_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT * FROM user_memory
+            ORDER BY id ASC
+            """
+        ).fetchall()
+
+        return [dict(row) for row in rows]
+
+
+def delete_memory(memory_id: int):
+    """Delete a memory using its ID."""
+
+    with get_connection() as connection:
+        connection.execute(
+            "DELETE FROM user_memory WHERE id = ?",
+            (memory_id,)
+        )
+
+    return True
+
+
+def set_preference(key: str, value: str):
+    """Save or update a preference."""
+
+    with get_connection() as connection:
+        connection.execute(
+            """
+            INSERT INTO preferences (preference_key, preference_value)
+            VALUES (?, ?)
+            ON CONFLICT(preference_key)
+            DO UPDATE SET preference_value = excluded.preference_value
+            """,
+            (key, value)
+        )
+
+    return True
+
+
+def get_preference(key: str, default=None):
+    """Retrieve a preference."""
+
+    with get_connection() as connection:
+        row = connection.execute(
+            """
+            SELECT preference_value
+            FROM preferences
+            WHERE preference_key = ?
+            """,
+            (key,)
+        ).fetchone()
+
+        return row["preference_value"] if row else default

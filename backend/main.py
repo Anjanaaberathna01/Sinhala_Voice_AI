@@ -4,23 +4,37 @@ import os
 import tempfile
 import time
 
-from fastapi import FastAPI, UploadFile, File, HTTPException, BackgroundTasks
+from fastapi import (
+    FastAPI,
+    UploadFile,
+    File,
+    HTTPException,
+    BackgroundTasks
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from backend.stt_service import transcribe_audio
-from backend.tts_service import text_to_speech
+from backend.tts_service import text_to_speech, initialize_tts
 from backend.llm_service import generate_reply, clear_history
-from backend.tts_service import initialize_tts
-from backend.database.database import initialize_database, save_conversation
+from backend.database.database import (
+    initialize_database,
+    save_conversation
+)
+
 
 app = FastAPI(
     title="Sinhala Voice AI",
     description="Sinhala Conversational AI Voice Agent",
-    version="2.2.0",
+    version="2.3.0",
 )
+
+
+# ==========================================
+# STARTUP
+# ==========================================
 
 @app.on_event("startup")
 async def startup_event():
@@ -34,6 +48,10 @@ async def startup_event():
     print("\nSinhala Voice AI is ready!")
 
 
+# ==========================================
+# CORS
+# ==========================================
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -42,8 +60,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 VALID_VOICES = ("male", "female")
 
+
+# ==========================================
+# REQUEST MODELS
+# ==========================================
 
 class SpeakRequest(BaseModel):
     text: str
@@ -56,10 +79,18 @@ class ChatRequest(BaseModel):
     private: bool = False
 
 
+# ==========================================
+# FILE CLEANUP
+# ==========================================
+
 def remove_file(path: str):
     if path and os.path.exists(path):
         os.remove(path)
 
+
+# ==========================================
+# BASIC ENDPOINTS
+# ==========================================
 
 @app.get("/")
 async def root():
@@ -93,8 +124,13 @@ async def voices():
     }
 
 
+# ==========================================
+# SPEECH TO TEXT
+# ==========================================
+
 @app.post("/transcribe")
 async def transcribe(file: UploadFile = File(...)):
+
     temp_path = None
     total_start = time.perf_counter()
 
@@ -104,15 +140,24 @@ async def transcribe(file: UploadFile = File(...)):
         if not audio_data:
             raise HTTPException(400, "Empty audio file")
 
-        ext = os.path.splitext(file.filename or "audio.wav")[1] or ".wav"
+        ext = os.path.splitext(
+            file.filename or "audio.wav"
+        )[1] or ".wav"
 
-        with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as temp_file:
+        with tempfile.NamedTemporaryFile(
+            delete=False,
+            suffix=ext
+        ) as temp_file:
+
             temp_file.write(audio_data)
             temp_path = temp_file.name
 
         stt_start = time.perf_counter()
 
-        result = await run_in_threadpool(transcribe_audio, temp_path)
+        result = await run_in_threadpool(
+            transcribe_audio,
+            temp_path
+        )
 
         stt_time = time.perf_counter() - stt_start
         total_time = time.perf_counter() - total_start
@@ -137,26 +182,44 @@ async def transcribe(file: UploadFile = File(...)):
         raise
 
     except Exception as e:
-        raise HTTPException(500, f"Transcription failed: {str(e)}")
+        raise HTTPException(
+            500,
+            f"Transcription failed: {str(e)}"
+        )
 
     finally:
         remove_file(temp_path)
 
 
+# ==========================================
+# TEXT TO SPEECH
+# ==========================================
+
 @app.post("/speak")
-async def speak(req: SpeakRequest, background_tasks: BackgroundTasks):
+async def speak(
+    req: SpeakRequest,
+    background_tasks: BackgroundTasks
+):
+
     if not req.text or not req.text.strip():
         raise HTTPException(400, "Text cannot be empty")
 
     voice = req.voice.strip().lower()
 
     if voice not in VALID_VOICES:
-        raise HTTPException(400, "Unsupported voice. Use 'male' or 'female'.")
+        raise HTTPException(
+            400,
+            "Unsupported voice. Use 'male' or 'female'."
+        )
 
     try:
         tts_start = time.perf_counter()
 
-        audio_path = await run_in_threadpool(text_to_speech, req.text, voice)
+        audio_path = await run_in_threadpool(
+            text_to_speech,
+            req.text,
+            voice
+        )
 
         tts_time = time.perf_counter() - tts_start
 
@@ -164,7 +227,10 @@ async def speak(req: SpeakRequest, background_tasks: BackgroundTasks):
         print(f"TTS Time : {tts_time:.2f} seconds")
         print("=====================================\n")
 
-        background_tasks.add_task(remove_file, audio_path)
+        background_tasks.add_task(
+            remove_file,
+            audio_path
+        )
 
         return FileResponse(
             path=audio_path,
@@ -173,52 +239,88 @@ async def speak(req: SpeakRequest, background_tasks: BackgroundTasks):
         )
 
     except Exception as e:
-        raise HTTPException(500, f"TTS failed: {str(e)}")
+        raise HTTPException(
+            500,
+            f"TTS failed: {str(e)}"
+        )
 
+
+# ==========================================
+# MAIN CHAT ENDPOINT
+# ==========================================
 
 @app.post("/chat")
 async def chat(req: ChatRequest):
+
     if not req.message or not req.message.strip():
         raise HTTPException(400, "Message cannot be empty")
 
+    user_message = req.message.strip()
     voice = req.voice.strip().lower()
 
     if voice not in VALID_VOICES:
-        raise HTTPException(400, "Voice must be male or female")
+        raise HTTPException(
+            400,
+            "Voice must be male or female"
+        )
 
     audio_path = None
     total_start = time.perf_counter()
 
     try:
-        # Step 1: LLM
+
+        # STEP 1: Generate AI response
         llm_start = time.perf_counter()
 
         ai_response = await run_in_threadpool(
-            generate_reply, req.message, req.private
+            generate_reply,
+            user_message,
+            req.private
         )
 
         llm_time = time.perf_counter() - llm_start
 
-        # Step 2: TTS
+        if not ai_response:
+            raise HTTPException(
+                500,
+                "AI response generation failed"
+            )
+
+        # STEP 2: Save normal conversation
+        # Private conversations are not saved.
+        if not req.private:
+
+            await run_in_threadpool(
+                save_conversation,
+                user_message,
+                ai_response
+            )
+
+        # STEP 3: Generate voice response
         tts_start = time.perf_counter()
 
         audio_path = await run_in_threadpool(
-            text_to_speech, ai_response, voice
+            text_to_speech,
+            ai_response,
+            voice
         )
 
         tts_time = time.perf_counter() - tts_start
 
-        # Step 3: Audio encoding
+        # STEP 4: Convert audio to Base64
         encoding_start = time.perf_counter()
 
         with open(audio_path, "rb") as audio_file:
+
             audio_base64 = base64.b64encode(
                 audio_file.read()
             ).decode("utf-8")
 
         encoding_time = time.perf_counter() - encoding_start
+
         total_time = time.perf_counter() - total_start
 
+        # Performance logs
         print("\n========== CHAT PERFORMANCE ==========")
         print(f"LLM Time     : {llm_time:.2f} seconds")
         print(f"TTS Time     : {tts_time:.2f} seconds")
@@ -226,16 +328,22 @@ async def chat(req: ChatRequest):
         print(f"TOTAL Time   : {total_time:.2f} seconds")
         print("======================================\n")
 
-
-        # Save only normal conversations
-        if not req.private:
-            await run_in_threadpool(
-                save_conversation,
-                req.message.strip(),
-                ai_response
-            )
+        # STEP 5: Return text + voice + performance
         return {
+            "status": "success",
+
+            "user_message": user_message,
+
+            "ai_response": ai_response,
+
+            "voice": voice,
+
+            "audio_format": "wav",
+
             "audio_base64": audio_base64,
+
+            "private": req.private,
+
             "performance": {
                 "llm_seconds": round(llm_time, 3),
                 "tts_seconds": round(tts_time, 3),
@@ -244,19 +352,35 @@ async def chat(req: ChatRequest):
             },
         }
 
+    except HTTPException:
+        raise
+
     except Exception as e:
-        raise HTTPException(500, f"Chat processing failed: {str(e)}")
+        raise HTTPException(
+            500,
+            f"Chat processing failed: {str(e)}"
+        )
 
     finally:
         remove_file(audio_path)
 
 
+# ==========================================
+# RESET CONVERSATION
+# ==========================================
+
 @app.post("/reset")
 async def reset():
-    clear_history()
+
+    success = await run_in_threadpool(clear_history)
+
+    if not success:
+        raise HTTPException(
+            500,
+            "Failed to clear conversation history"
+        )
 
     return {
-        
         "status": "success",
         "message": "Conversation history cleared",
     }

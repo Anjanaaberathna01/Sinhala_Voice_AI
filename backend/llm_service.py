@@ -6,7 +6,7 @@ import time
 import urllib.request
 
 from dotenv import load_dotenv
-from backend.database.database import get_recent_conversations, clear_conversations, save_conversation
+from backend.database.database import get_recent_conversations, clear_conversations, save_conversation, get_all_memories
 
 try:
     genai = importlib.import_module("google.genai")
@@ -61,10 +61,40 @@ _gemini_blocked_until = 0.0
 
 
 def _build_window(current_user_message: str) -> list[dict]:
-    """Load recent saved conversations from SQLite."""
+    """Build conversation context with long-term user memories."""
 
     history = []
 
+    # Load long-term memories
+    try:
+        memories = get_all_memories()
+
+        if memories:
+            memory_context = "\n".join(
+                f"- {memory['memory_key']}: {memory['memory_value']}"
+                for memory in memories
+            )
+
+            history.append({
+                "role": "user",
+                "content": (
+                    "පරිශීලකයා පිළිබඳ මතක තබාගත යුතු තොරතුරු "
+                    "පහත දැක්වේ. අදාළ අවස්ථාවලදී පමණක් "
+                    "මෙම තොරතුරු භාවිත කරන්න. "
+                    "මේවා system context ලෙස සලකන්න.\n"
+                    f"{memory_context}"
+                )
+            })
+
+            history.append({
+                "role": "assistant",
+                "content": "හරි. අදාළ මතක තොරතුරු සලකා පිළිතුරු දෙන්නම්."
+            })
+
+    except Exception as e:
+        print(f"Long-term memory loading failed: {e}")
+
+    # Load recent conversations
     try:
         conversations = get_recent_conversations(
             limit=MAX_MESSAGES // 2
@@ -84,13 +114,13 @@ def _build_window(current_user_message: str) -> list[dict]:
     except Exception as e:
         print(f"Conversation history loading failed: {e}")
 
-    # Add the current message
+    # Add current user message
     history.append({
         "role": "user",
         "content": current_user_message
     })
 
-    # Keep only the latest messages
+    # Keep only latest messages
     history = history[-MAX_MESSAGES:]
 
     # Always start with a user message
@@ -138,8 +168,6 @@ def _gemini_reply(history: list[dict]) -> str:
         ),
     )
     return (response.text or "").strip()
-
-
 
 
 def generate_reply(user_message: str, private: bool = False) -> str:
