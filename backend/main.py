@@ -20,8 +20,10 @@ from backend.stt_service import transcribe_audio
 from backend.tts_service import text_to_speech, initialize_tts
 from backend.llm_service import generate_reply, clear_history
 from backend.database.database import (
+    get_all_memories,
     initialize_database,
-    save_conversation
+    save_conversation,
+    delete_memory
 )
 from backend.memory_service import extract_memories
 
@@ -337,7 +339,7 @@ async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
                 user_message,
                 ai_response
             )
-            
+
         # STEP 5: Return text + voice + performance
         return {
             "status": "success",
@@ -374,6 +376,75 @@ async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
     finally:
         remove_file(audio_path)
 
+# ==========================================
+# MEMORY MANAGEMENT
+# ==========================================
+
+@app.get("/memories")
+async def get_memories():
+
+    try:
+        memories = await run_in_threadpool(
+            get_all_memories
+        )
+
+        return {
+            "status": "success",
+            "total": len(memories),
+            "memories": memories
+        }
+
+    except Exception as e:
+        print(f"Memory retrieval failed: {e}")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve memories."
+        )
+# ==========================================
+# DELETE MEMORY 
+# ==========================================
+
+@app.delete("/memories/{memory_id}")
+async def remove_memory(memory_id: int):
+
+    try:
+        memories = await run_in_threadpool(
+            get_all_memories
+        )
+
+        memory_exists = any(
+            memory["id"] == memory_id
+            for memory in memories
+        )
+
+        if not memory_exists:
+            raise HTTPException(
+                status_code=404,
+                detail="Memory not found."
+            )
+
+        await run_in_threadpool(
+            delete_memory,
+            memory_id
+        )
+
+        return {
+            "status": "success",
+            "message": "Memory deleted successfully.",
+            "memory_id": memory_id
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        print(f"Memory deletion failed: {e}")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to delete memory."
+        )
 
 # ==========================================
 # RESET CONVERSATION

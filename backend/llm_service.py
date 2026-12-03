@@ -52,20 +52,14 @@ SYSTEM_INSTRUCTION = """
 - පරිශීලකයා ඉංග්‍රීසියෙන් පිළිතුරක් ඉල්ලුවොත් පමණක් ඉංග්‍රීසියෙන් පිළිතුරු දෙන්න.
 """
 
+def _build_system_instruction(include_memories: bool = True) -> str:
+    """Build system instructions with optional long-term user memories."""
 
-# Persistent Conversation Memory
-MAX_MESSAGES = 12
+    system_instruction = SYSTEM_INSTRUCTION
 
-_lock = threading.Lock()
-_gemini_blocked_until = 0.0
+    if not include_memories:
+        return system_instruction
 
-
-def _build_window(current_user_message: str) -> list[dict]:
-    """Build conversation context with long-term user memories."""
-
-    history = []
-
-    # Load long-term memories
     try:
         memories = get_all_memories()
 
@@ -75,24 +69,32 @@ def _build_window(current_user_message: str) -> list[dict]:
                 for memory in memories
             )
 
-            history.append({
-                "role": "user",
-                "content": (
-                    "පරිශීලකයා පිළිබඳ මතක තබාගත යුතු තොරතුරු "
-                    "පහත දැක්වේ. අදාළ අවස්ථාවලදී පමණක් "
-                    "මෙම තොරතුරු භාවිත කරන්න. "
-                    "මේවා system context ලෙස සලකන්න.\n"
-                    f"{memory_context}"
-                )
-            })
+            system_instruction += f"""
 
-            history.append({
-                "role": "assistant",
-                "content": "හරි. අදාළ මතක තොරතුරු සලකා පිළිතුරු දෙන්නම්."
-            })
+LONG-TERM USER MEMORIES:
+The following information is saved about the user.
+Use it when relevant to the current conversation.
+Do not invent or assume information beyond these facts.
+
+{memory_context}
+"""
 
     except Exception as e:
         print(f"Long-term memory loading failed: {e}")
+
+    return system_instruction
+
+# Persistent Conversation Memory
+MAX_MESSAGES = 12
+
+_lock = threading.Lock()
+_gemini_blocked_until = 0.0
+
+
+def _build_window(current_user_message: str) -> list[dict]:
+    """Build conversation context using recent conversations."""
+
+    history = []
 
     # Load recent conversations
     try:
@@ -129,8 +131,14 @@ def _build_window(current_user_message: str) -> list[dict]:
 
     return history
 
-def _local_reply(history: list[dict]) -> str:
-    messages = [{"role": "system", "content": SYSTEM_INSTRUCTION}] + history
+def _local_reply(history: list[dict], include_memories: bool=True) -> str:
+    messages = [
+    {
+        "role": "system",
+        "content": _build_system_instruction(include_memories)
+    }
+    ] + history
+
     request = urllib.request.Request(
         f"{OLLAMA_URL}/api/chat",
         data=json.dumps({
@@ -149,7 +157,8 @@ def _local_reply(history: list[dict]) -> str:
     return (result["message"]["content"] or "").strip()
 
 
-def _gemini_reply(history: list[dict]) -> str:
+
+def _gemini_reply(history: list[dict], include_memories: bool=True) -> str:
     if client is None:
         raise RuntimeError("GEMINI_API_KEY නැහැ")
     contents = [
@@ -163,7 +172,7 @@ def _gemini_reply(history: list[dict]) -> str:
         model=GEMINI_MODEL,
         contents=contents,
         config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_INSTRUCTION,
+            system_instruction=_build_system_instruction(include_memories),
             temperature=0.6,
         ),
     )
@@ -287,7 +296,7 @@ def generate_reply(user_message: str, private: bool = False) -> str:
 
         try:
             print("Private Chat: Using local model only.")
-            reply = _local_reply(private_history)
+            reply = _local_reply(private_history, include_memories=False)
 
             if reply:
                 return reply
