@@ -169,6 +169,106 @@ def _gemini_reply(history: list[dict]) -> str:
     )
     return (response.text or "").strip()
 
+def generate_auxiliary_reply(
+    prompt: str,
+    system_instruction: str
+) -> str:
+    """
+    Generate an auxiliary LLM response for background tasks.
+    Does not load or modify conversation history.
+    """
+
+    history = [
+        {
+            "role": "user",
+            "content": prompt
+        }
+    ]
+
+    # Use local Ollama when FORCE_LOCAL=1
+    if FORCE_LOCAL:
+        messages = [
+            {
+                "role": "system",
+                "content": system_instruction
+            }
+        ] + history
+
+        request = urllib.request.Request(
+            f"{OLLAMA_URL}/api/chat",
+            data=json.dumps({
+                "model": LOCAL_MODEL,
+                "messages": messages,
+                "stream": False,
+                "think": False,
+                "keep_alive": "30m",
+                "options": {
+                    "num_ctx": 4096,
+                    "temperature": 0.2
+                },
+            }).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+
+        with urllib.request.urlopen(request, timeout=180) as response:
+            result = json.load(response)
+
+        return (result["message"]["content"] or "").strip()
+
+    # Try Gemini when local mode is disabled
+    if client is not None:
+        try:
+            contents = [
+                types.Content(
+                    role="user",
+                    parts=[types.Part(text=prompt)],
+                )
+            ]
+
+            response = client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_instruction,
+                    temperature=0.2,
+                ),
+            )
+
+            return (response.text or "").strip()
+
+        except Exception as e:
+            print(f"[Memory LLM] Gemini failed: {e}")
+
+    # Fallback to local Ollama
+    messages = [
+        {
+            "role": "system",
+            "content": system_instruction
+        }
+    ] + history
+
+    request = urllib.request.Request(
+        f"{OLLAMA_URL}/api/chat",
+        data=json.dumps({
+            "model": LOCAL_MODEL,
+            "messages": messages,
+            "stream": False,
+            "think": False,
+            "keep_alive": "30m",
+            "options": {
+                "num_ctx": 4096,
+                "temperature": 0.2
+            },
+        }).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+
+    with urllib.request.urlopen(request, timeout=180) as response:
+        result = json.load(response)
+
+    return (result["message"]["content"] or "").strip()
 
 def generate_reply(user_message: str, private: bool = False) -> str:
     global _gemini_blocked_until

@@ -23,6 +23,8 @@ from backend.database.database import (
     initialize_database,
     save_conversation
 )
+from backend.memory_service import extract_memories
+
 
 
 app = FastAPI(
@@ -250,7 +252,7 @@ async def speak(
 # ==========================================
 
 @app.post("/chat")
-async def chat(req: ChatRequest):
+async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
 
     if not req.message or not req.message.strip():
         raise HTTPException(400, "Message cannot be empty")
@@ -328,6 +330,14 @@ async def chat(req: ChatRequest):
         print(f"TOTAL Time   : {total_time:.2f} seconds")
         print("======================================\n")
 
+        # STEP 4.5: Schedule long-term memory extraction
+        if not req.private:
+            background_tasks.add_task(
+                extract_memories,
+                user_message,
+                ai_response
+            )
+            
         # STEP 5: Return text + voice + performance
         return {
             "status": "success",
