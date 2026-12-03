@@ -15,6 +15,8 @@ venv/
 temp_audio/
 ai_models/
 models/
+data/
 *.onnx
 *.bin
 *.pth
+*.assistant.db

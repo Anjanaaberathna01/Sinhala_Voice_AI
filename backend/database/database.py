@@ -42,6 +42,12 @@ def initialize_database():
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
             );
 
+            CREATE TABLE IF NOT EXISTS pending_memory_deletion (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            memory_ids TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+
             CREATE TABLE IF NOT EXISTS tasks (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 title TEXT NOT NULL,
@@ -172,6 +178,58 @@ def delete_memory(memory_id: int):
 
     return True
 
+def save_pending_memory_deletion(memory_ids: list[int]):
+    """Save memory IDs awaiting user confirmation."""
+
+    ids_text = ",".join(str(memory_id) for memory_id in memory_ids)
+
+    with get_connection() as connection:
+        connection.execute(
+            """
+            INSERT INTO pending_memory_deletion (id, memory_ids)
+            VALUES (1, ?)
+            ON CONFLICT(id)
+            DO UPDATE SET
+                memory_ids = excluded.memory_ids,
+                created_at = CURRENT_TIMESTAMP
+            """,
+            (ids_text,)
+        )
+
+    return True
+
+
+def get_pending_memory_deletion():
+    """Retrieve memory IDs awaiting confirmation."""
+
+    with get_connection() as connection:
+        row = connection.execute(
+            """
+            SELECT memory_ids
+            FROM pending_memory_deletion
+            WHERE id = 1
+            """
+        ).fetchone()
+
+    if not row or not row["memory_ids"]:
+        return []
+
+    return [
+        int(memory_id)
+        for memory_id in row["memory_ids"].split(",")
+        if memory_id.strip().isdigit()
+    ]
+
+
+def clear_pending_memory_deletion():
+    """Clear the pending memory deletion request."""
+
+    with get_connection() as connection:
+        connection.execute(
+            "DELETE FROM pending_memory_deletion WHERE id = 1"
+        )
+
+    return True
 
 def set_preference(key: str, value: str):
     """Save or update a preference."""
