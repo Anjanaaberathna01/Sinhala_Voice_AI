@@ -42,18 +42,21 @@ def initialize_database():
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
             );
 
-            CREATE TABLE IF NOT EXISTS pending_memory_deletion (
-            id INTEGER PRIMARY KEY CHECK (id = 1),
-            memory_ids TEXT NOT NULL,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-            );
+                CREATE TABLE IF NOT EXISTS pending_memory_deletion (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                memory_ids TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
 
-            CREATE TABLE IF NOT EXISTS tasks (
+                CREATE TABLE IF NOT EXISTS tasks (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 title TEXT NOT NULL,
                 description TEXT,
                 status TEXT DEFAULT 'pending',
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                priority TEXT DEFAULT 'medium',
+                due_date DATETIME,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
             );
 
             CREATE TABLE IF NOT EXISTS reminders (
@@ -85,6 +88,41 @@ def initialize_database():
             CREATE INDEX IF NOT EXISTS idx_reminders_time
             ON reminders(reminder_time);
         """)
+
+            # Upgrade existing tasks table safely
+        task_columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(tasks)"
+            ).fetchall()
+        }
+
+        if "priority" not in task_columns:
+            connection.execute(
+                "ALTER TABLE tasks ADD COLUMN priority TEXT DEFAULT 'medium'"
+            )
+
+        if "due_date" not in task_columns:
+            connection.execute(
+                "ALTER TABLE tasks ADD COLUMN due_date DATETIME"
+            )
+
+        if "updated_at" not in task_columns:
+            connection.execute(
+                "ALTER TABLE tasks ADD COLUMN updated_at DATETIME"
+            )
+
+            connection.execute(
+                """
+                UPDATE tasks
+                SET updated_at = CURRENT_TIMESTAMP
+                WHERE updated_at IS NULL
+                """
+            )
+
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tasks_due_date ON tasks(due_date)"
+        )
 
     print("SQLite Database initialized successfully!")
     print(f"Database location: {DB_PATH}")
@@ -262,3 +300,135 @@ def get_preference(key: str, default=None):
         ).fetchone()
 
         return row["preference_value"] if row else default
+
+
+def create_task(title, description=None, priority="medium", due_date=None):
+    """Create a new task and return its ID."""
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute(
+            """
+            INSERT INTO tasks (title, description, priority, due_date)
+            VALUES (?, ?, ?, ?)
+            """,
+            (title, description, priority, due_date)
+        )
+
+        connection.commit()
+        return cursor.lastrowid
+
+    finally:
+        connection.close()
+
+
+def get_tasks(status="all"):
+    """Get all tasks or filter tasks by status."""
+    connection = get_connection()
+
+    try:
+        if status == "all":
+            rows = connection.execute(
+                "SELECT * FROM tasks ORDER BY created_at DESC"
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                """
+                SELECT * FROM tasks
+                WHERE status = ?
+                ORDER BY created_at DESC
+                """,
+                (status,)
+            ).fetchall()
+
+        return [dict(row) for row in rows]
+
+    finally:
+        connection.close()
+
+
+def get_task(task_id):
+    """Get a single task by ID."""
+    connection = get_connection()
+
+    try:
+        row = connection.execute(
+            "SELECT * FROM tasks WHERE id = ?",
+            (task_id,)
+        ).fetchone()
+
+        return dict(row) if row else None
+
+    finally:
+        connection.close()
+
+
+def update_task(task_id, title=None, description=None,
+                status=None, priority=None, due_date=None):
+    """Update task details."""
+    fields = {
+        "title": title,
+        "description": description,
+        "status": status,
+        "priority": priority,
+        "due_date": due_date
+    }
+
+    updates = {
+        key: value
+        for key, value in fields.items()
+        if value is not None
+    }
+
+    if not updates:
+        return False
+
+    updates["updated_at"] = None
+
+    set_clause = ", ".join(
+        f"{column} = ?" if value is not None
+        else f"{column} = CURRENT_TIMESTAMP"
+        for column, value in updates.items()
+    )
+
+    values = [
+        value for value in updates.values()
+        if value is not None
+    ]
+
+    values.append(task_id)
+
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute(
+            f"""
+            UPDATE tasks
+            SET {set_clause}
+            WHERE id = ?
+            """,
+            values
+        )
+
+        connection.commit()
+        return cursor.rowcount > 0
+
+    finally:
+        connection.close()
+
+
+def delete_task(task_id):
+    """Delete a task by ID."""
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute(
+            "DELETE FROM tasks WHERE id = ?",
+            (task_id,)
+        )
+
+        connection.commit()
+        return cursor.rowcount > 0
+
+    finally:
+        connection.close()

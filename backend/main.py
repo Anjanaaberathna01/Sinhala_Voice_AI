@@ -24,7 +24,12 @@ from backend.database.database import (
     get_recent_conversations,
     initialize_database,
     save_conversation,
-    delete_memory
+    delete_memory,
+    create_task,
+    get_tasks,
+    get_task,
+    update_task,
+    delete_task
 )
 from backend.memory_service import extract_memories
 from backend.memory_command_service import (
@@ -86,6 +91,13 @@ class ChatRequest(BaseModel):
     message: str
     voice: str = "female"
     private: bool = False
+
+
+class TaskRequest(BaseModel):
+    title: str
+    description: str | None = None
+    priority: str = "medium"
+    due_date: str | None = None
 
 
 # ==========================================
@@ -588,3 +600,141 @@ async def delete_history():
             status_code=500,
             detail="Failed to delete conversation history."
         )
+
+
+# ==========================================
+# TASK MANAGEMENT ENDPOINTS
+# ==========================================
+
+@app.post("/tasks")
+async def create_new_task(req: TaskRequest):
+
+    valid_priorities = ("low", "medium", "high", "urgent")
+
+    if req.priority not in valid_priorities:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid task priority"
+        )
+
+    task_id = create_task(
+        title=req.title,
+        description=req.description,
+        priority=req.priority,
+        due_date=req.due_date
+    )
+
+    return {
+        "status": "success",
+        "message": "Task created successfully",
+        "task": get_task(task_id)
+    }
+
+
+@app.get("/tasks")
+async def list_tasks(status: str = "all"):
+
+    valid_statuses = ("all", "pending", "in_progress", "completed")
+
+    if status not in valid_statuses:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid task status"
+        )
+
+    tasks = get_tasks(status)
+
+    return {
+        "status": "success",
+        "total": len(tasks),
+        "tasks": tasks
+    }
+
+
+@app.get("/tasks/{task_id}")
+async def retrieve_task(task_id: int):
+
+    task = get_task(task_id)
+
+    if not task:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found"
+        )
+
+    return {
+        "status": "success",
+        "task": task
+    }
+
+
+@app.put("/tasks/{task_id}")
+async def modify_task(task_id: int, req: TaskRequest):
+
+    valid_priorities = ("low", "medium", "high", "urgent")
+
+    if req.priority not in valid_priorities:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid task priority"
+        )
+
+    updated = update_task(
+        task_id=task_id,
+        title=req.title,
+        description=req.description,
+        priority=req.priority,
+        due_date=req.due_date
+    )
+
+    if not updated:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found or no changes made"
+        )
+
+    return {
+        "status": "success",
+        "message": "Task updated successfully",
+        "task": get_task(task_id)
+    }
+
+
+@app.patch("/tasks/{task_id}/complete")
+async def complete_task(task_id: int):
+
+    updated = update_task(
+        task_id=task_id,
+        status="completed"
+    )
+
+    if not updated:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found"
+        )
+
+    return {
+        "status": "success",
+        "message": "Task completed successfully",
+        "task": get_task(task_id)
+    }
+
+
+@app.delete("/tasks/{task_id}")
+async def remove_task(task_id: int):
+
+    task = get_task(task_id)
+
+    if not task:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found"
+        )
+
+    deleted = delete_task(task_id)
+
+    return {
+        "status": "success",
+        "message": "Task deleted successfully"
+    }
