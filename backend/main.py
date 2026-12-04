@@ -31,11 +31,20 @@ from backend.database.database import (
     update_task,
     delete_task
 )
-from backend.memory_service import extract_memories
-from backend.memory_command_service import (
+from backend.memory_service import (
+    extract_memories,
     detect_memory_command,
     request_memory_deletion,
     confirm_memory_deletion
+)
+from backend.task_command_service import (
+    detect_task_command,
+    create_task_command,
+    retrieve_tasks_command,
+    update_task_command,
+    complete_task_command,
+    request_task_deletion,
+    confirm_task_deletion
 )
 
 
@@ -290,7 +299,7 @@ async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
 
     try:
 
-        # STEP 1: Detect memory commands
+                # STEP 1: Detect memory commands
         llm_start = time.perf_counter()
 
         memory_command = {"intent": "none", "search_term": ""}
@@ -303,6 +312,24 @@ async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
 
         intent = memory_command["intent"]
         search_term = memory_command["search_term"]
+
+        # STEP 1.5: Detect task commands
+        task_command = {
+            "intent": "none",
+            "task_title": "",
+            "search_term": "",
+            "priority": "medium",
+            "due_date": "",
+            "status": "all"
+        }
+
+        if not req.private and intent == "none":
+            task_command = await run_in_threadpool(
+                detect_task_command,
+                user_message
+            )
+
+        task_intent = task_command["intent"]
 
         # STEP 2: Handle memory commands
         if intent == "delete":
@@ -342,8 +369,55 @@ async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
             else:
                 ai_response = "මට සුරැකිය හැකි පැහැදිලි තොරතුරක් හමු වුණේ නැහැ. ආයෙත් කියන්න පුළුවන්ද?"
 
+        elif task_intent == "create":
+
+            result = await run_in_threadpool(
+                create_task_command,
+                title=task_command["task_title"],
+                priority=task_command["priority"],
+                due_date=task_command["due_date"] or None
+            )
+
+            ai_response = result["message"]
+
+        elif task_intent == "retrieve":
+
+            result = await run_in_threadpool(
+                retrieve_tasks_command,
+                task_command["status"]
+            )
+
+            ai_response = result["message"]
+
+        elif task_intent == "delete":
+
+            result = await run_in_threadpool(
+                request_task_deletion,
+                task_command["search_term"]
+            )
+
+            ai_response = result["message"]
+
+        elif task_intent == "confirm":
+
+            result = await run_in_threadpool(
+                confirm_task_deletion,
+                True
+            )
+
+            ai_response = result["message"]
+
+        elif task_intent == "cancel":
+
+            result = await run_in_threadpool(
+                confirm_task_deletion,
+                False
+            )
+
+            ai_response = result["message"]
+
         else:
-        
+
             ai_response = await run_in_threadpool(
                 generate_reply,
                 user_message,
@@ -360,8 +434,7 @@ async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
 
         # STEP 2: Save normal conversation
         # Private conversations are not saved.
-        if not req.private and intent == "none":
-
+        if not req.private and intent == "none" and task_intent == "none":
             await run_in_threadpool(
                 save_conversation,
                 user_message,
