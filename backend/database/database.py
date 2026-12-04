@@ -46,7 +46,13 @@ def initialize_database():
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 memory_ids TEXT NOT NULL,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-                );
+            );
+            
+                CREATE TABLE IF NOT EXISTS pending_task_deletion (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                task_ids TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
 
                 CREATE TABLE IF NOT EXISTS tasks (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -432,3 +438,56 @@ def delete_task(task_id):
 
     finally:
         connection.close()
+
+def save_pending_task_deletion(task_ids: list[int]):
+    """Save task IDs awaiting user confirmation."""
+
+    ids_text = ",".join(str(task_id) for task_id in task_ids)
+
+    with get_connection() as connection:
+        connection.execute(
+            """
+            INSERT INTO pending_task_deletion (id, task_ids)
+            VALUES (1, ?)
+            ON CONFLICT(id)
+            DO UPDATE SET
+                task_ids = excluded.task_ids,
+                created_at = CURRENT_TIMESTAMP
+            """,
+            (ids_text,)
+        )
+
+    return True
+
+
+def get_pending_task_deletion():
+    """Retrieve task IDs awaiting confirmation."""
+
+    with get_connection() as connection:
+        row = connection.execute(
+            """
+            SELECT task_ids
+            FROM pending_task_deletion
+            WHERE id = 1
+            """
+        ).fetchone()
+
+    if not row or not row["task_ids"]:
+        return []
+
+    return [
+        int(task_id)
+        for task_id in row["task_ids"].split(",")
+        if task_id.strip().isdigit()
+    ]
+
+
+def clear_pending_task_deletion():
+    """Clear the pending task deletion request."""
+
+    with get_connection() as connection:
+        connection.execute(
+            "DELETE FROM pending_task_deletion WHERE id = 1"
+        )
+
+    return True

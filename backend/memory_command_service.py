@@ -2,8 +2,13 @@ import json
 import re
 
 from backend.llm_service import generate_auxiliary_reply
-from backend.database.database import get_all_memories, get_pending_memory_deletion,save_pending_memory_deletion, get_pending_memory_deletion, clear_pending_memory_deletion, delete_memory
-
+from backend.database.database import (
+    get_all_memories,
+    get_pending_memory_deletion,
+    save_pending_memory_deletion,
+    clear_pending_memory_deletion,
+    delete_memory
+)
 
 MEMORY_COMMAND_SYSTEM = """
 You are a memory command classifier for a Sinhala AI assistant.
