@@ -63,6 +63,8 @@ def detect_task_command(
     user_message: str,
     has_pending_deletion: bool = False
 ) -> dict:
+
+
     """Detect task management commands."""
 
     if not user_message or not user_message.strip():
@@ -153,4 +155,277 @@ User message:
             "priority": "medium",
             "due_date": "",
             "status": ""
+        }
+
+def create_task_command(
+    title: str,
+    priority: str = "medium",
+    due_date: str = None,
+    description: str = None
+) -> dict:
+    """Create a new task."""
+
+    if not title or not title.strip():
+        return {
+            "status": "error",
+            "message": "Task එකේ නම ලබා දෙන්න."
+        }
+
+    if priority not in {"low", "medium", "high", "urgent"}:
+        priority = "medium"
+
+    try:
+        task_id = create_task(
+            title=title.strip(),
+            description=description,
+            priority=priority,
+            due_date=due_date
+        )
+
+        return {
+            "status": "created",
+            "task_id": task_id,
+            "message": f"Task එක සාර්ථකව create කළා: {title}"
+        }
+
+    except Exception as e:
+        print(f"[Task Create] Failed: {e}")
+
+        return {
+            "status": "error",
+            "message": "Task එක create කිරීමේදී ගැටලුවක් ඇති වුණා."
+        }
+
+
+def retrieve_tasks_command(
+    status: str = "all"
+) -> dict:
+    """Retrieve tasks with optional status filtering."""
+
+    if status not in {
+        "all", "pending", "in_progress", "completed"
+    }:
+        status = "all"
+
+    try:
+        tasks = get_tasks(status=status)
+
+        return {
+            "status": "success",
+            "total": len(tasks),
+            "tasks": tasks,
+            "message": (
+                f"Tasks {len(tasks)} ක් හමු වුණා."
+                if tasks
+                else "දැනට කිසිම Task එකක් නැහැ."
+            )
+        }
+
+    except Exception as e:
+        print(f"[Task Retrieve] Failed: {e}")
+
+        return {
+            "status": "error",
+            "message": "Tasks ලබාගැනීමේදී ගැටලුවක් ඇති වුණා."
+        }
+
+def update_task_command(
+    task_id: int,
+    title: str = None,
+    description: str = None,
+    priority: str = None,
+    due_date: str = None
+) -> dict:
+    """Update an existing task."""
+
+    task = get_task(task_id)
+
+    if not task:
+        return {
+            "status": "not_found",
+            "message": "ඒ Task එක හමු වුණේ නැහැ."
+        }
+
+    if priority and priority not in {
+        "low", "medium", "high", "urgent"
+    }:
+        return {
+            "status": "error",
+            "message": "Priority එක නිවැරදි නැහැ."
+        }
+
+    try:
+        updated = update_task(
+            task_id=task_id,
+            title=title,
+            description=description,
+            priority=priority,
+            due_date=due_date
+        )
+
+        if updated:
+            return {
+                "status": "updated",
+                "task_id": task_id,
+                "message": "Task එක සාර්ථකව update කළා."
+            }
+
+        return {
+            "status": "error",
+            "message": "Update කිරීමට වෙනසක් ලබාදී නැහැ."
+        }
+
+    except Exception as e:
+        print(f"[Task Update] Failed: {e}")
+
+        return {
+            "status": "error",
+            "message": "Task එක update කිරීමේදී ගැටලුවක් ඇති වුණා."
+        }
+
+
+def complete_task_command(task_id: int) -> dict:
+    """Mark a task as completed."""
+
+    task = get_task(task_id)
+
+    if not task:
+        return {
+            "status": "not_found",
+            "message": "ඒ Task එක හමු වුණේ නැහැ."
+        }
+
+    try:
+        updated = update_task(
+            task_id=task_id,
+            status="completed"
+        )
+
+        if updated:
+            return {
+                "status": "completed",
+                "task_id": task_id,
+                "message": "Task එක සම්පූර්ණ කළා!"
+            }
+
+        return {
+            "status": "error",
+            "message": "Task එක complete කරන්න බැරි වුණා."
+        }
+
+    except Exception as e:
+        print(f"[Task Complete] Failed: {e}")
+
+        return {
+            "status": "error",
+            "message": "Task එක complete කිරීමේදී ගැටලුවක් ඇති වුණා."
+        }
+
+def request_task_deletion(search_term: str) -> dict:
+    """Prepare matching tasks for deletion confirmation."""
+
+    if not search_term or not search_term.strip():
+        return {
+            "status": "clarification_required",
+            "message": "Delete කරන්න ඕනේ Task එකේ නම කියන්න."
+        }
+
+    tasks = get_tasks(status="all")
+
+    search_words = set(
+        re.findall(r"[a-z0-9]+", search_term.lower())
+    )
+
+    search_words.update(
+        re.findall(r"[\u0D80-\u0DFF]+", search_term)
+    )
+
+    matches = []
+
+    for task in tasks:
+        title = task["title"].lower()
+        description = (task["description"] or "").lower()
+        combined_text = f"{title} {description}"
+
+        if search_term.lower() in combined_text:
+            matches.append(task)
+            continue
+
+        matched_words = sum(
+            1 for word in search_words
+            if word in combined_text
+        )
+
+        if search_words and matched_words / len(search_words) >= 0.5:
+            matches.append(task)
+
+    if not matches:
+        return {
+            "status": "not_found",
+            "message": "ඒ Task එක හමු වුණේ නැහැ."
+        }
+
+    task_ids = [task["id"] for task in matches]
+
+    save_pending_task_deletion(task_ids)
+
+    return {
+        "status": "confirmation_required",
+        "tasks": [
+            {
+                "id": task["id"],
+                "title": task["title"],
+                "priority": task["priority"],
+                "status": task["status"]
+            }
+            for task in matches
+        ],
+        "message": (
+            f"Tasks {len(matches)} ක් හමු වුණා. "
+            "මේවා delete කරන්නද? කරුණාකර තහවුරු කරන්න."
+        )
+    }
+
+
+def confirm_task_deletion(confirmed: bool) -> dict:
+    """Delete pending tasks only after explicit confirmation."""
+
+    pending_ids = get_pending_task_deletion()
+
+    if not pending_ids:
+        return {
+            "status": "no_pending_request",
+            "message": "තහවුරු කිරීමට pending task deletion request එකක් නැහැ."
+        }
+
+    if not confirmed:
+        clear_pending_task_deletion()
+
+        return {
+            "status": "cancelled",
+            "message": "හරි, කිසිම Task එකක් delete කළේ නැහැ."
+        }
+
+    deleted_ids = []
+
+    try:
+        for task_id in pending_ids:
+            if get_task(task_id):
+                if delete_task(task_id):
+                    deleted_ids.append(task_id)
+
+        clear_pending_task_deletion()
+
+        return {
+            "status": "deleted",
+            "deleted_ids": deleted_ids,
+            "message": f"Tasks {len(deleted_ids)} ක් delete කළා."
+        }
+
+    except Exception as e:
+        print(f"[Task Delete] Failed: {e}")
+
+        return {
+            "status": "error",
+            "message": "Task delete කිරීමේදී ගැටලුවක් ඇති වුණා."
         }
