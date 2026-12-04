@@ -2,7 +2,7 @@ import json
 import re
 
 from backend.llm_service import generate_auxiliary_reply
-
+from datetime import date, timedelta
 from backend.database.database import (
     create_task,
     get_tasks,
@@ -58,6 +58,34 @@ Rules:
 - If information is missing, return an empty string.
 """
 
+def normalize_due_date(value: str) -> str:
+    """Convert relative date expressions into YYYY-MM-DD."""
+
+    if not value:
+        return ""
+
+    value = value.strip().lower()
+
+    today = date.today()
+
+    # Today
+    if value in {"අද", "ada", "today"}:
+        return today.isoformat()
+
+    # Tomorrow
+    if value in {"හෙට", "heta", "tomorrow"}:
+        return (today + timedelta(days=1)).isoformat()
+
+    # Day after tomorrow
+    if value in {"අනිද්දා", "anidda", "day after tomorrow"}:
+        return (today + timedelta(days=2)).isoformat()
+
+    # Already formatted date
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        return ""
+    
 
 def detect_task_command(
     user_message: str,
@@ -139,9 +167,9 @@ User message:
                 result.get("search_term", "")
             ).strip()[:200],
             "priority": priority,
-            "due_date": str(
-                result.get("due_date", "")
-            ).strip()[:50],
+            "due_date": normalize_due_date(
+            str(result.get("due_date", "")).strip()
+            ),
             "status": status
         }
 
