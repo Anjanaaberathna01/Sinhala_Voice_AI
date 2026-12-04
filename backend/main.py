@@ -21,6 +21,7 @@ from backend.tts_service import text_to_speech, initialize_tts
 from backend.llm_service import generate_reply, clear_history
 from backend.database.database import (
     get_all_memories,
+    get_recent_conversations,
     initialize_database,
     save_conversation,
     delete_memory
@@ -520,3 +521,70 @@ async def reset():
         "status": "success",
         "message": "Conversation history cleared",
     }
+
+# ==========================================
+# CONVERSATION HISTORY
+# ==========================================
+
+@app.get("/history")
+async def get_history(limit: int = 50):
+
+    if limit < 1 or limit > 500:
+        raise HTTPException(
+            status_code=400,
+            detail="Limit must be between 1 and 500."
+        )
+
+    try:
+        conversations = await run_in_threadpool(
+            get_recent_conversations,
+            limit
+        )
+
+        return {
+            "status": "success",
+            "total": len(conversations),
+            "conversations": conversations
+        }
+
+    except Exception as e:
+        print(f"Conversation retrieval failed: {e}")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve conversation history."
+        )
+
+# ==========================================
+# CLEAR CONVERSATION HISTORY
+# ==========================================
+
+@app.delete("/history")
+async def delete_history():
+
+    try:
+        success = await run_in_threadpool(
+            clear_history
+        )
+
+        if not success:
+            raise HTTPException(
+                status_code=500,
+                detail="Failed to clear conversation history."
+            )
+
+        return {
+            "status": "success",
+            "message": "Conversation history cleared successfully."
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        print(f"Conversation history deletion failed: {e}")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to delete conversation history."
+        )
