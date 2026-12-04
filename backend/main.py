@@ -26,7 +26,11 @@ from backend.database.database import (
     delete_memory
 )
 from backend.memory_service import extract_memories
-
+from backend.memory_command_service import (
+    detect_memory_command,
+    request_memory_deletion,
+    confirm_memory_deletion
+)
 
 
 app = FastAPI(
@@ -273,14 +277,65 @@ async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
 
     try:
 
-        # STEP 1: Generate AI response
+        # STEP 1: Detect memory commands
         llm_start = time.perf_counter()
 
-        ai_response = await run_in_threadpool(
-            generate_reply,
-            user_message,
-            req.private
-        )
+        memory_command = {"intent": "none", "search_term": ""}
+
+        if not req.private:
+            memory_command = await run_in_threadpool(
+                detect_memory_command,
+                user_message
+            )
+
+        intent = memory_command["intent"]
+        search_term = memory_command["search_term"]
+
+        # STEP 2: Handle memory commands
+        if intent == "delete":
+
+            result = await run_in_threadpool(
+                request_memory_deletion,
+                search_term
+            )
+            ai_response = result["message"]
+
+        elif intent == "confirm":
+
+            result = await run_in_threadpool(
+                confirm_memory_deletion,
+                True
+            )
+            ai_response = result["message"]
+
+        elif intent == "cancel":
+
+            result = await run_in_threadpool(
+                confirm_memory_deletion,
+                False
+            )
+            ai_response = result["message"]
+
+        elif intent == "save":
+
+            saved_count = await run_in_threadpool(
+                extract_memories,
+                user_message,
+                ""
+            )
+
+            if saved_count > 0:
+                ai_response = "හරි, ඔයා දුන්න තොරතුරු මතකයේ සුරැකුවා."
+            else:
+                ai_response = "මට සුරැකිය හැකි පැහැදිලි තොරතුරක් හමු වුණේ නැහැ. ආයෙත් කියන්න පුළුවන්ද?"
+
+        else:
+        
+            ai_response = await run_in_threadpool(
+                generate_reply,
+                user_message,
+                req.private
+            )
 
         llm_time = time.perf_counter() - llm_start
 
@@ -292,7 +347,7 @@ async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
 
         # STEP 2: Save normal conversation
         # Private conversations are not saved.
-        if not req.private:
+        if not req.private and intent == "none":
 
             await run_in_threadpool(
                 save_conversation,
@@ -333,7 +388,7 @@ async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
         print("======================================\n")
 
         # STEP 4.5: Schedule long-term memory extraction
-        if not req.private:
+        if not req.private and intent == "none":
             background_tasks.add_task(
                 extract_memories,
                 user_message,

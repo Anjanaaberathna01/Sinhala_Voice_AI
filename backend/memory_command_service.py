@@ -146,6 +146,13 @@ def find_matching_memories(search_term: str) -> list:
 def request_memory_deletion(search_term: str) -> dict:
     """Prepare matching memories for deletion confirmation."""
 
+    if not search_term or not search_term.strip():
+        return {
+            "status": "clarification_required",
+            "memories": [],
+            "message": "ඔයාට delete කරන්න ඕනේ මොන memory එකද? කරුණාකර ඒකේ විස්තරය කියන්න."
+        }
+
     matches = find_matching_memories(search_term)
 
     if not matches:
