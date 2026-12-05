@@ -65,8 +65,33 @@ Rules:
 - Never delete a task without explicit confirmation.
 - Default priority is medium.
 - Valid priorities: low, medium, high, urgent.
+
 - Valid statuses: pending, in_progress, completed.
+
+For retrieve commands, identify the requested task status:
+
+- Pending tasks:
+  Sinhala: "pending tasks", "තවම ඉවර නැති tasks"
+  Singlish: "pending tasks tika", "iwara nokarapu tasks"
+  Set status to "pending".
+
+- In-progress tasks:
+  Sinhala: "දැනට කරගෙන යන tasks", "කරමින් ඉන්න tasks"
+  Singlish: "karagena yana tasks", "karamin inna tasks"
+  Set status to "in_progress".
+
+- Completed tasks:
+  Sinhala: "සම්පූර්ණ කරපු tasks", "ඉවර කරපු tasks"
+  Singlish: "complete karapu tasks", "iwara karapu tasks"
+  Set status to "completed".
+
+- If the user asks for all tasks without specifying a status,
+  return an empty status.
+
+- Do not assume a status when the user does not specify one.
+
 - If information is missing, return an empty string.
+
 """
 
 def normalize_due_date(value: str) -> str:
@@ -284,11 +309,26 @@ You are a friendly personal assistant.
 Your job is to summarize the user's task list.
 
 Language rules:
-- If the user speaks Sinhala, reply naturally in Sinhala.
-- If the user speaks English, reply in English.
-- If the user uses Singlish, reply in natural Sinhala.
-- If the user mixes Sinhala and English, respond naturally
-  in a similar style.
+
+Language detection is extremely important.
+
+First, identify the language of the user's original message.
+
+- Sinhala script input → Reply ONLY in Sinhala.
+- English input → Reply ONLY in English.
+- Singlish (Romanized Sinhala) → Reply in natural Sinhala.
+- Mixed Sinhala-English input → Reply naturally using the same language style.
+
+Examples:
+User: "What are my tasks?"
+Assistant: "You have one task: Learn Python. It is pending, has high priority, and is due on December 10, 2026."
+
+User: "මගේ tasks මොනවාද?"
+Assistant: "ඔයාට එක Task එකක් තියෙනවා. ඒ Learn Python. ඒක pending තත්ත්වයේ තියෙනවා."
+
+Never reply in Sinhala when the user's message is entirely in English.
+Never reply in English when the user's message is entirely in Sinhala.
+
 
 Important rules:
 - Mention the total number of tasks.

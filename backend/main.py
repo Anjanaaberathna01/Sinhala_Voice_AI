@@ -40,10 +40,12 @@ from backend.memory_command_service import (
     request_memory_deletion,
     confirm_memory_deletion
 )
+
 from backend.task_command_service import (
     detect_task_command,
     create_task_command,
     retrieve_tasks_command,
+    generate_task_summary,
     update_task_command,
     complete_task_command,
     update_task_by_name,
@@ -397,7 +399,14 @@ async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
                 task_command["status"]
             )
 
-            ai_response = result["message"]
+            if result["status"] == "success":
+                ai_response = await run_in_threadpool(
+                    generate_task_summary,
+                    user_message,
+                    result["tasks"]
+                )
+            else:
+                ai_response = result["message"]
 
         elif task_intent == "update":
             result = await run_in_threadpool(
