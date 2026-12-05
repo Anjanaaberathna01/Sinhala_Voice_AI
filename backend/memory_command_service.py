@@ -46,6 +46,31 @@ Rules:
   target, classify as delete.
 - Confirmation responses must take priority over delete
   keywords when the user is answering a pending request.
+
+IMPORTANT MEMORY CLASSIFICATION RULES:
+
+- Only classify as "save" when the user explicitly asks
+  the assistant to remember or store personal information
+  for future conversations.
+
+- Never classify task creation requests as "save".
+
+- Never classify task updates, task completion,
+  task retrieval, or task deletion requests as "save".
+
+- Requests containing task, add task, create task,
+  reminder, schedule, or similar task-management
+  instructions must return intent "none",
+  unless the user explicitly asks to remember a
+  personal fact separately.
+
+- Do not assume that every new piece of information
+  should be saved as a memory.
+
+- If the user is asking the assistant to perform an action,
+  rather than remember personal information,
+  return intent "none".
+  
 """
 
 

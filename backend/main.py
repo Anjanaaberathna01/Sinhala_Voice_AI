@@ -32,7 +32,10 @@ from backend.database.database import (
     delete_task
 )
 from backend.memory_service import (
-    extract_memories,
+    extract_memories
+)
+
+from backend.memory_command_service import (
     detect_memory_command,
     request_memory_deletion,
     confirm_memory_deletion
@@ -43,6 +46,8 @@ from backend.task_command_service import (
     retrieve_tasks_command,
     update_task_command,
     complete_task_command,
+    update_task_by_name,
+    complete_task_by_name,
     request_task_deletion,
     confirm_task_deletion
 )
@@ -299,21 +304,10 @@ async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
 
     try:
 
-                # STEP 1: Detect memory commands
+        
+        # STEP 1: Detect task commands first
         llm_start = time.perf_counter()
 
-        memory_command = {"intent": "none", "search_term": ""}
-
-        if not req.private:
-            memory_command = await run_in_threadpool(
-                detect_memory_command,
-                user_message
-            )
-
-        intent = memory_command["intent"]
-        search_term = memory_command["search_term"]
-
-        # STEP 1.5: Detect task commands
         task_command = {
             "intent": "none",
             "task_title": "",
@@ -323,13 +317,29 @@ async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
             "status": "all"
         }
 
-        if not req.private and intent == "none":
+        if not req.private:
             task_command = await run_in_threadpool(
                 detect_task_command,
                 user_message
             )
 
         task_intent = task_command["intent"]
+
+        # STEP 1.5: Detect memory commands
+        memory_command = {
+            "intent": "none",
+            "search_term": ""
+        }
+
+        if not req.private and task_intent == "none":
+            memory_command = await run_in_threadpool(
+                detect_memory_command,
+                user_message
+            )
+
+        intent = memory_command["intent"]
+        search_term = memory_command["search_term"]
+
 
         # STEP 2: Handle memory commands
         if intent == "delete":
@@ -389,6 +399,23 @@ async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
 
             ai_response = result["message"]
 
+        elif task_intent == "update":
+            result = await run_in_threadpool(
+                update_task_by_name,
+                search_term=task_command["search_term"],
+                title=task_command["task_title"] or None,
+                priority=task_command["priority"] or None,
+                due_date=task_command["due_date"] or None
+            )
+            ai_response = result["message"]
+
+        elif task_intent == "complete":
+            result = await run_in_threadpool(
+                complete_task_by_name,
+                task_command["search_term"]
+            )
+            ai_response = result["message"]
+            
         elif task_intent == "delete":
 
             result = await run_in_threadpool(

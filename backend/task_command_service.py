@@ -30,6 +30,17 @@ Classify the user's message into exactly one intent:
 - confirm: Confirm a previously requested task deletion.
 - cancel: Cancel a pending task deletion.
 - none: Normal conversation or unrelated request.
+- For update commands:
+  - search_term must contain the existing task title.
+  - task_title must contain the new title only if the user
+    explicitly requests a title change.
+  - priority must be empty if the user does not request
+    a priority change.
+  - due_date must be empty if the user does not request
+    a due date change.
+- For complete commands, search_term must contain
+  the existing task title.
+- For create commands, default priority is medium.
 
 Return valid JSON only.
 
@@ -144,11 +155,14 @@ User message:
         if intent not in allowed_intents:
             intent = "none"
 
-        priority = result.get("priority", "medium")
+        priority = result.get("priority", "")
 
         if priority not in {
-            "low", "medium", "high", "urgent"
+            "", "low", "medium", "high", "urgent"
         }:
+            priority = ""
+
+        if intent == "create" and not priority:
             priority = "medium"
 
         status = result.get("status", "")
@@ -256,6 +270,144 @@ def retrieve_tasks_command(
             "status": "error",
             "message": "Tasks ලබාගැනීමේදී ගැටලුවක් ඇති වුණා."
         }
+
+
+def generate_task_summary(
+    user_message: str,
+    tasks: list
+) -> str:
+    """Generate a natural task summary in the user's language."""
+
+    system_instruction = """
+You are a friendly personal assistant.
+
+Your job is to summarize the user's task list.
+
+Language rules:
+- If the user speaks Sinhala, reply naturally in Sinhala.
+- If the user speaks English, reply in English.
+- If the user uses Singlish, reply in natural Sinhala.
+- If the user mixes Sinhala and English, respond naturally
+  in a similar style.
+
+Important rules:
+- Mention the total number of tasks.
+- Briefly mention each task's title, status, priority and due date
+  when available.
+- Keep task titles exactly as provided.
+- Never invent task details or dates.
+- Use short, natural, speech-friendly sentences.
+- Do not use markdown, bullet points or emojis.
+- If there are no tasks, clearly say that there are no tasks.
+"""
+
+    try:
+        prompt = f"""
+User's original message:
+{user_message}
+
+Task data:
+{json.dumps(tasks, ensure_ascii=False, indent=2)}
+
+Generate a natural response for the user.
+"""
+
+        response = generate_auxiliary_reply(
+            prompt=prompt,
+            system_instruction=system_instruction
+        )
+
+        return response.strip()
+
+    except Exception as e:
+        print(f"[Task Summary] Failed: {e}")
+
+        return (
+            f"Tasks {len(tasks)} ක් හමු වුණා."
+            if tasks
+            else "දැනට කිසිම Task එකක් නැහැ."
+        )
+    
+
+def find_matching_tasks(search_term: str) -> list:
+    """Find tasks matching a title or description."""
+
+    if not search_term or not search_term.strip():
+        return []
+
+    tasks = get_tasks(status="all")
+
+    search_term = search_term.lower().strip()
+
+    matches = []
+
+    for task in tasks:
+        title = task["title"].lower()
+        description = (task["description"] or "").lower()
+
+        combined_text = f"{title} {description}"
+
+        if search_term in combined_text:
+            matches.append(task)
+
+    return matches
+
+
+def update_task_by_name(
+    search_term: str,
+    title: str = None,
+    priority: str = None,
+    due_date: str = None
+) -> dict:
+    """Update a task using its name."""
+
+    matches = find_matching_tasks(search_term)
+
+    if not matches:
+        return {
+            "status": "not_found",
+            "message": "ඒ Task එක හමු වුණේ නැහැ."
+        }
+
+    if len(matches) > 1:
+        return {
+            "status": "multiple_matches",
+            "tasks": matches,
+            "message": "Tasks කිහිපයක් හමු වුණා. නිවැරදි Task එක තෝරන්න."
+        }
+
+    task_id = matches[0]["id"]
+
+    return update_task_command(
+        task_id=task_id,
+        title=title,
+        priority=priority,
+        due_date=due_date
+    )
+
+
+def complete_task_by_name(search_term: str) -> dict:
+    """Complete a task using its name."""
+
+    matches = find_matching_tasks(search_term)
+
+    if not matches:
+        return {
+            "status": "not_found",
+            "message": "ඒ Task එක හමු වුණේ නැහැ."
+        }
+
+    if len(matches) > 1:
+        return {
+            "status": "multiple_matches",
+            "tasks": matches,
+            "message": "Tasks කිහිපයක් හමු වුණා. නිවැරදි Task එක තෝරන්න."
+        }
+
+    task_id = matches[0]["id"]
+
+    return complete_task_command(task_id)
+
 
 def update_task_command(
     task_id: int,
