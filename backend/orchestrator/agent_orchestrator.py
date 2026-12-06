@@ -1,7 +1,7 @@
 
 from backend.agents.task_agent import handle_task_command
 from backend.agents.youtube_agent import detect_youtube_command
-
+from backend.agents.music_agent import handle_music_command
 
 class AgentOrchestrator:
     """
@@ -12,6 +12,7 @@ class AgentOrchestrator:
     def __init__(self):
         self.agents = {
             "task": handle_task_command,
+            "music": handle_music_command,
             "youtube": detect_youtube_command,
         }
 
