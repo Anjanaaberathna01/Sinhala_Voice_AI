@@ -260,7 +260,12 @@ def create_folder(parent_path: str, folder_name: str) -> dict:
     """Create a new folder inside the specified parent folder."""
 
     try:
-        parent = Path(parent_path).expanduser().resolve()
+        access = _check_path_access(parent_path, must_exist=True)
+
+        if access["status"] != "success":
+            return access
+
+        parent = Path(access["path"])
 
         if not parent.exists() or not parent.is_dir():
             return {
@@ -310,7 +315,12 @@ def create_file(folder_path: str, file_name: str, content: str = "") -> dict:
     """Create a new text file with optional content."""
 
     try:
-        folder = Path(folder_path).expanduser().resolve()
+        access = _check_path_access(folder_path, must_exist=True)
+
+        if access["status"] != "success":
+            return access
+
+        folder = Path(access["path"])
 
         if not folder.exists() or not folder.is_dir():
             return {
@@ -361,7 +371,12 @@ def read_file(file_path: str) -> dict:
     """Read the text content of a file."""
 
     try:
-        path = Path(file_path).expanduser().resolve()
+        access = _check_path_access(file_path, must_exist=True)
+
+        if access["status"] != "success":
+            return access
+
+        path = Path(access["path"])
 
         if not path.exists() or not path.is_file():
             return {
@@ -397,7 +412,12 @@ def append_to_file(file_path: str, content: str) -> dict:
     """Append new text to an existing file."""
 
     try:
-        path = Path(file_path).expanduser().resolve()
+        access = _check_path_access(file_path, must_exist=True)
+
+        if access["status"] != "success":
+            return access
+
+        path = Path(access["path"])
 
         if not path.exists() or not path.is_file():
             return {
@@ -426,7 +446,12 @@ def rename_file(file_path: str, new_name: str) -> dict:
     """Rename an existing file without changing its content."""
 
     try:
-        path = Path(file_path).expanduser().resolve()
+        access = _check_path_access(file_path, must_exist=True)
+
+        if access["status"] != "success":
+            return access
+
+        path = Path(access["path"])
 
         if not path.exists() or not path.is_file():
             return {
@@ -477,7 +502,12 @@ def rename_folder(folder_path: str, new_name: str) -> dict:
     """Rename an existing folder."""
 
     try:
-        path = Path(folder_path).expanduser().resolve()
+        access = _check_path_access(folder_path, must_exist=True)
+
+        if access["status"] != "success":
+            return access
+
+        path = Path(access["path"])
 
         if not path.exists() or not path.is_dir():
             return {
@@ -528,8 +558,21 @@ def copy_file(file_path: str, destination_folder: str) -> dict:
     """Copy a file into another folder without overwriting."""
 
     try:
-        source = Path(file_path).expanduser().resolve()
-        destination = Path(destination_folder).expanduser().resolve()
+        source_access = _check_path_access(file_path, must_exist=True)
+
+        if source_access["status"] != "success":
+            return source_access
+
+        destination_access = _check_path_access(
+            destination_folder,
+            must_exist=True
+        )
+
+        if destination_access["status"] != "success":
+            return destination_access
+
+        source = Path(source_access["path"])
+        destination = Path(destination_access["path"])
 
         if not source.exists() or not source.is_file():
             return {
@@ -572,9 +615,23 @@ def move_file(file_path: str, destination_folder: str) -> dict:
     """Move a file into another folder without overwriting."""
 
     try:
-        source = Path(file_path).expanduser().resolve()
-        destination = Path(destination_folder).expanduser().resolve()
+       
+        source_access = _check_path_access(file_path, must_exist=True)
 
+        if source_access["status"] != "success":
+            return source_access
+
+        destination_access = _check_path_access(
+            destination_folder,
+            must_exist=True
+        )
+
+        if destination_access["status"] != "success":
+            return destination_access
+
+        source = Path(source_access["path"])
+        destination = Path(destination_access["path"])
+       
         if not source.exists() or not source.is_file():
             return {
                 "status": "error",
@@ -615,8 +672,21 @@ def copy_folder(folder_path: str, destination_folder: str) -> dict:
     """Copy a folder and its contents without overwriting."""
 
     try:
-        source = Path(folder_path).expanduser().resolve()
-        destination = Path(destination_folder).expanduser().resolve()
+        source_access = _check_path_access(folder_path, must_exist=True)
+
+        if source_access["status"] != "success":
+            return source_access
+
+        destination_access = _check_path_access(
+            destination_folder,
+            must_exist=True
+        )
+
+        if destination_access["status"] != "success":
+            return destination_access
+
+        source = Path(source_access["path"])
+        destination = Path(destination_access["path"])
 
         if not source.exists() or not source.is_dir():
             return {
@@ -658,8 +728,21 @@ def move_folder(folder_path: str, destination_folder: str) -> dict:
     """Move a folder without overwriting."""
 
     try:
-        source = Path(folder_path).expanduser().resolve()
-        destination = Path(destination_folder).expanduser().resolve()
+        source_access = _check_path_access(folder_path, must_exist=True)
+
+        if source_access["status"] != "success":
+            return source_access
+
+        destination_access = _check_path_access(
+            destination_folder,
+            must_exist=True
+        )
+
+        if destination_access["status"] != "success":
+            return destination_access
+
+        source = Path(source_access["path"])
+        destination = Path(destination_access["path"])
 
         if not source.exists() or not source.is_dir():
             return {
@@ -707,7 +790,12 @@ def delete_file(file_path: str) -> dict:
     """Delete a file."""
 
     try:
-        path = Path(file_path).expanduser().resolve()
+        access = _check_path_access(file_path, must_exist=True)
+
+        if access["status"] != "success":
+            return access
+
+        path = Path(access["path"])
 
         if not path.exists() or not path.is_file():
             return {
@@ -734,7 +822,12 @@ def delete_folder(folder_path: str) -> dict:
     """Delete a folder and all its contents."""
 
     try:
-        path = Path(folder_path).expanduser().resolve()
+        access = _check_path_access(folder_path, must_exist=True)
+
+        if access["status"] != "success":
+            return access
+
+        path = Path(access["path"])
 
         if not path.exists() or not path.is_dir():
             return {
