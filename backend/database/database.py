@@ -88,6 +88,35 @@ def initialize_database():
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             );
 
+            CREATE TABLE IF NOT EXISTS music_folders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                folder_path TEXT NOT NULL UNIQUE,
+                is_active INTEGER DEFAULT 1,
+                added_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS music_tracks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                file_path TEXT NOT NULL UNIQUE,
+                title TEXT,
+                artist TEXT,
+                album TEXT,
+                duration REAL,
+                file_extension TEXT,
+                folder_id INTEGER,
+                scanned_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (folder_id)
+                    REFERENCES music_folders(id)
+                    ON DELETE SET NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_music_tracks_title
+            ON music_tracks(title);
+
+            CREATE INDEX IF NOT EXISTS idx_music_tracks_artist
+            ON music_tracks(artist);
+
+
             CREATE INDEX IF NOT EXISTS idx_conversations_created
             ON conversations(created_at);
 
