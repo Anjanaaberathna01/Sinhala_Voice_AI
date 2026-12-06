@@ -1,0 +1,46 @@
+
+from backend.agents.task_agent import handle_task_command
+
+
+class AgentOrchestrator:
+    """
+    Central controller for all AI agents.
+    Routes user commands to the appropriate agent.
+    """
+
+    def __init__(self):
+        self.agents = {
+            "task": handle_task_command,
+        }
+
+    def register_agent(self, agent_name: str, agent_handler):
+        """Register a new agent."""
+        self.agents[agent_name] = agent_handler
+
+    def get_available_agents(self):
+        """Return registered agent names."""
+        return list(self.agents.keys())
+
+    def route_command(self, agent_name: str, user_message: str) -> dict:
+        """Route a command to the selected agent."""
+
+        agent = self.agents.get(agent_name)
+
+        if agent is None:
+            return {
+                "status": "error",
+                "message": f"Agent '{agent_name}' is not registered."
+            }
+
+        try:
+            return agent(user_message)
+
+        except Exception as e:
+            return {
+                "status": "error",
+                "message": "Agent execution failed.",
+                "details": str(e)
+            }
+
+
+orchestrator = AgentOrchestrator()
