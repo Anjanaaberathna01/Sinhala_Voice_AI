@@ -3,6 +3,10 @@ import os
 from pathlib import Path
 
 from backend.database.database import get_connection
+from backend.music.music_metadata_service import (
+    extract_music_metadata,
+    detect_music_language
+)
 
 def ensure_music_availability_column():
     """
@@ -26,6 +30,31 @@ def ensure_music_availability_column():
                 """
                 ALTER TABLE music_tracks
                 ADD COLUMN is_available INTEGER DEFAULT 1
+                """
+            )
+
+def ensure_music_language_column():
+    """
+    Ensure music_tracks has a language column.
+    """
+
+    with get_connection() as connection:
+
+        columns = connection.execute(
+            "PRAGMA table_info(music_tracks)"
+        ).fetchall()
+
+        column_names = [
+            column["name"]
+            for column in columns
+        ]
+
+        if "language" not in column_names:
+
+            connection.execute(
+                """
+                ALTER TABLE music_tracks
+                ADD COLUMN language TEXT DEFAULT 'unknown'
                 """
             )
 
@@ -144,13 +173,16 @@ def scan_music_folder(folder_path: str) -> list:
     return music_files
 
 
+
 def save_music_tracks(folder_id: int, music_files: list) -> dict:
     """
-    Save scanned music files into the database.
+    Extract metadata and save music tracks
+    into the database.
     """
 
     saved_count = 0
     skipped_count = 0
+    failed_count = 0
 
     try:
         with get_connection() as connection:
@@ -163,37 +195,69 @@ def save_music_tracks(folder_id: int, music_files: list) -> dict:
                     skipped_count += 1
                     continue
 
-                title = path.stem
-                extension = path.suffix.lower()
+                # Step 1: Extract music metadata
+                metadata = extract_music_metadata(
+                    str(path)
+                )
 
-                cursor = connection.execute(
+                if metadata["status"] != "success":
+                    failed_count += 1
+                    continue
+
+                # Step 2: Detect music language
+                language = detect_music_language(
+                    title=metadata["title"],
+                    artist=metadata["artist"],
+                    album=metadata["album"],
+                    folder_path=str(path.parent)
+                )
+
+                # Step 3: Save metadata into database
+                connection.execute(
                     """
                     INSERT INTO music_tracks (
                         file_path,
                         title,
+                        artist,
+                        album,
+                        duration,
                         file_extension,
-                        folder_id
+                        folder_id,
+                        language,
+                        is_available
                     )
-                    VALUES (?, ?, ?, ?)
-                    ON CONFLICT(file_path) DO NOTHING
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+
+                    ON CONFLICT(file_path)
+                    DO UPDATE SET
+                        title = excluded.title,
+                        artist = excluded.artist,
+                        album = excluded.album,
+                        duration = excluded.duration,
+                        file_extension = excluded.file_extension,
+                        folder_id = excluded.folder_id,
+                        language = excluded.language,
+                        is_available = 1
                     """,
                     (
-                        str(path.resolve()),
-                        title,
-                        extension,
-                        folder_id
+                        metadata["file_path"],
+                        metadata["title"],
+                        metadata["artist"],
+                        metadata["album"],
+                        metadata["duration"],
+                        metadata["file_extension"],
+                        folder_id,
+                        language
                     )
                 )
 
-                if cursor.rowcount > 0:
-                    saved_count += 1
-                else:
-                    skipped_count += 1
+                saved_count += 1
 
         return {
             "status": "success",
             "saved": saved_count,
             "skipped": skipped_count,
+            "failed": failed_count,
             "message": f"{saved_count} music tracks saved successfully."
         }
 
@@ -202,6 +266,7 @@ def save_music_tracks(folder_id: int, music_files: list) -> dict:
             "status": "error",
             "message": str(e)
         }
+
 
 
 def scan_and_add_music_folder(folder_path: str) -> dict:
@@ -401,3 +466,64 @@ def rescan_music_folder(folder_id: int) -> dict:
             "status": "error",
             "message": str(e)
         }
+
+
+def get_music_tracks(
+    language: str = "all",
+    artist: str = None,
+    available_only: bool = True
+) -> list:
+    """
+    Retrieve music tracks with optional filters.
+    """
+
+    try:
+        query = """
+            SELECT
+                id,
+                title,
+                artist,
+                album,
+                duration,
+                file_extension,
+                file_path,
+                folder_id,
+                language,
+                is_available
+            FROM music_tracks
+            WHERE 1 = 1
+        """
+
+        parameters = []
+
+        # Filter by language
+        if language.lower() in {"sinhala", "english"}:
+            query += " AND language = ?"
+            parameters.append(language.lower())
+
+        # Filter by artist
+        if artist:
+            query += " AND artist LIKE ?"
+            parameters.append(f"%{artist}%")
+
+        # Filter available tracks
+        if available_only:
+            query += " AND is_available = 1"
+
+        query += " ORDER BY title COLLATE NOCASE"
+
+        with get_connection() as connection:
+            rows = connection.execute(
+                query,
+                parameters
+            ).fetchall()
+
+        return [
+            dict(row)
+            for row in rows
+        ]
+
+    except Exception as e:
+        print(f"Music track retrieval failed: {e}")
+        return []
+
