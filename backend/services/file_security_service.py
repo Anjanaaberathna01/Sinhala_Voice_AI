@@ -1,19 +1,15 @@
 
 from pathlib import Path
-import os
 
-
-# Folders ARIA is allowed to access.
-# We will add more folders when the permission system is ready.
-ALLOWED_ROOTS = [
-    Path(r"E:\Sinhala_Voice_AI\temp_audio")
-]
+from backend.services.folder_permission_service import (
+    is_folder_authorized
+)
 
 
 def validate_path(target_path: str, must_exist: bool = False) -> dict:
     """
-    Check whether a path is inside an allowed folder.
-    Also prevent access through symbolic links.
+    Validate a file or folder path using ARIA's
+    dynamic folder permission database.
     """
 
     try:
@@ -23,57 +19,46 @@ def validate_path(target_path: str, must_exist: bool = False) -> dict:
                 "message": "Path cannot be empty."
             }
 
-        candidate = Path(
-            os.path.abspath(
-                os.path.expanduser(str(target_path))
-            )
-        )
+        candidate = Path(target_path).expanduser()
 
-        # Reject symbolic links in the target or its parent folders.
-        current = candidate
+        # Resolve the path to normalize relative paths and
+        # prevent directory traversal using ../
+        resolved_path = candidate.resolve(strict=False)
 
-        while True:
+        # Check whether the target exists when required.
+        if must_exist and not resolved_path.exists():
+            return {
+                "status": "error",
+                "message": "Requested file or folder does not exist."
+            }
+
+        # Reject symbolic links in the path.
+        current = Path(candidate.anchor)
+
+        for part in candidate.parts[1:]:
+            current = current / part
+
             if current.is_symlink():
                 return {
                     "status": "error",
                     "message": "Symbolic links are not allowed."
                 }
 
-            if current.parent == current:
-                break
+        permission = is_folder_authorized(str(resolved_path))
 
-            current = current.parent
+        if permission.get("status") != "success":
+            return permission
 
-        # Resolve the path to detect paths escaping allowed folders.
-        resolved_path = candidate.resolve(strict=False)
-
-        allowed = False
-
-        for root in ALLOWED_ROOTS:
-            resolved_root = root.expanduser().resolve(strict=False)
-
-            try:
-                resolved_path.relative_to(resolved_root)
-                allowed = True
-                break
-            except ValueError:
-                continue
-
-        if not allowed:
+        if not permission.get("authorized"):
             return {
                 "status": "error",
-                "message": "Access denied. This folder is not allowed."
-            }
-
-        if must_exist and not candidate.exists():
-            return {
-                "status": "error",
-                "message": "Requested file or folder does not exist."
+                "message": "Access denied. This folder is not authorized."
             }
 
         return {
             "status": "success",
-            "path": str(candidate)
+            "path": str(resolved_path),
+            "authorized": True
         }
 
     except (OSError, ValueError, RuntimeError) as e:
