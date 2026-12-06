@@ -2,7 +2,7 @@
 from backend.music.music_command_service import detect_music_command
 
 from backend.music.music_search_service import search_music
-
+from backend.music.music_library_service import get_music_tracks
 from backend.music.music_player_service import (
     play_music,
     play_queue,
@@ -50,11 +50,13 @@ def handle_music_command(user_message: str) -> dict:
         }
 
     if intent == "play":
+            
         if query:
             tracks = search_music(query, language=language)
 
         else:
-            tracks = search_music("", language=language)
+            tracks = get_music_tracks(language=language)
+
 
         if not tracks:
             return {
