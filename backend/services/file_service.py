@@ -2,13 +2,29 @@
 import os
 import shutil
 from pathlib import Path
+from sys import path
+
+from backend.services.file_security_service import validate_path
+
+
+def _check_path_access(target_path: str, must_exist: bool = False) -> dict:
+    """
+    Check whether ARIA has permission to access a path.
+    Uses the dynamic authorized_folders database.
+    """
+    return validate_path(target_path, must_exist=must_exist)
 
 
 def list_folder_contents(folder_path: str) -> dict:
     """List files and subfolders in a directory."""
 
     try:
-        path = Path(folder_path).expanduser().resolve()
+        access = _check_path_access(folder_path, must_exist=True)
+
+        if access["status"] != "success":
+            return access
+
+        path = Path(access["path"])
 
         if not path.exists():
             return {
@@ -58,8 +74,13 @@ def get_folder_info(folder_path: str) -> dict:
     """Get basic information about a folder."""
 
     try:
-        path = Path(folder_path).expanduser().resolve()
+        access = _check_path_access(folder_path, must_exist=True)
 
+        if access["status"] != "success":
+            return access
+
+        path = Path(access["path"])
+        
         if not path.exists():
             return {
                 "status": "error",
@@ -91,8 +112,13 @@ def open_folder(folder_path: str) -> dict:
     """Open a folder in Windows File Explorer."""
 
     try:
-        path = Path(folder_path).expanduser().resolve()
+        access = _check_path_access(folder_path, must_exist=True)
 
+        if access["status"] != "success":
+            return access
+
+        path = Path(access["path"])
+        
         if not path.exists():
             return {
                 "status": "error",
@@ -131,7 +157,12 @@ def search_files(folder_path: str, query: str) -> dict:
     """Search for files and folders by name."""
 
     try:
-        path = Path(folder_path).expanduser().resolve()
+        access = _check_path_access(folder_path, must_exist=True)
+
+        if access["status"] != "success":
+            return access
+
+        path = Path(access["path"])
 
         if not path.exists() or not path.is_dir():
             return {
@@ -184,7 +215,12 @@ def open_file(file_path: str) -> dict:
     """Open a file using its default Windows application."""
 
     try:
-        path = Path(file_path).expanduser().resolve()
+        access = _check_path_access(file_path, must_exist=True)
+
+        if access["status"] != "success":
+            return access
+
+        path = Path(access["path"])
 
         if not path.exists():
             return {
