@@ -83,3 +83,53 @@ def set_brightness(level: int) -> dict:
             "status": "error",
             "message": str(e)
         }
+
+
+def brightness_up(step: int = 10) -> dict:
+    """Increase display brightness by a percentage step."""
+    try:
+        if not 1 <= step <= 100:
+            return {
+                "status": "error",
+                "message": "Step must be between 1 and 100."
+            }
+
+        current = get_brightness()
+
+        if current["status"] != "success":
+            return current
+
+        new_level = min(100, current["brightness"] + step)
+
+        return set_brightness(new_level)
+
+    except Exception as e:
+        return {
+            "status": "error",
+            "message": str(e)
+        }
+
+
+def brightness_down(step: int = 10) -> dict:
+    """Decrease display brightness by a percentage step."""
+    try:
+        if not 1 <= step <= 100:
+            return {
+                "status": "error",
+                "message": "Step must be between 1 and 100."
+            }
+
+        current = get_brightness()
+
+        if current["status"] != "success":
+            return current
+
+        new_level = max(0, current["brightness"] - step)
+
+        return set_brightness(new_level)
+
+    except Exception as e:
+        return {
+            "status": "error",
+            "message": str(e)
+        }

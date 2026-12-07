@@ -102,6 +102,15 @@ def initialize_database():
                 added_at DATETIME DEFAULT CURRENT_TIMESTAMP
             );
 
+
+            CREATE TABLE IF NOT EXISTS device_permissions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                permission_key TEXT NOT NULL UNIQUE,
+                is_granted INTEGER NOT NULL DEFAULT 0,
+                granted_at DATETIME,
+                revoked_at DATETIME
+            );
+
             CREATE TABLE IF NOT EXISTS music_tracks (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 file_path TEXT NOT NULL UNIQUE,

@@ -11,6 +11,12 @@ from backend.services.volume_service import (
     volume_up,
     volume_down
 )
+from backend.services.brightness_service import (
+    get_brightness,
+    set_brightness,
+    brightness_up,
+    brightness_down
+)
 
 
 WINDOWS_CONTROL_SYSTEM = """
@@ -31,7 +37,11 @@ Identify these intents:
 4. volume_down
 5. mute_volume
 6. unmute_volume
-7. none
+7. get_brightness
+8. set_brightness
+9. brightness_up
+10. brightness_down
+11. none
 
 Rules:
 - If user asks current volume, use get_volume.
@@ -42,6 +52,11 @@ Rules:
 - If user asks to mute audio, use mute_volume.
 - If user asks to unmute audio, use unmute_volume.
 - If command is unrelated, use none.
+- If user asks current screen brightness, use get_brightness.
+- If user asks to set screen brightness to a percentage,
+  use set_brightness and provide the percentage as level.
+- If user asks to increase screen brightness, use brightness_up.
+- If user asks to decrease screen brightness, use brightness_down.
 
 Return ONLY valid JSON.
 
@@ -89,6 +104,10 @@ def detect_windows_control_command(user_message: str) -> dict:
             "volume_down",
             "mute_volume",
             "unmute_volume",
+            "get_brightness",
+            "set_brightness",
+            "brightness_up",
+            "brightness_down",
             "none"
         }
 
@@ -98,21 +117,22 @@ def detect_windows_control_command(user_message: str) -> dict:
                 "level": None,
                 "error": "Invalid Windows control intent."
             }
-
-        if intent == "set_volume":
+        
+        if intent in {"set_volume", "set_brightness"}:
             if not isinstance(level, int) or isinstance(level, bool):
                 return {
                     "intent": "none",
                     "level": None,
-                    "error": "Invalid volume level."
+                    "error": "Invalid percentage level."
                 }
 
             if not 0 <= level <= 100:
                 return {
                     "intent": "none",
                     "level": None,
-                    "error": "Volume must be between 0 and 100."
+                    "error": "Percentage must be between 0 and 100."
                 }
+
 
         return {
             "intent": intent,
@@ -162,6 +182,18 @@ def handle_windows_control_command(user_message: str) -> dict:
         
         elif intent == "volume_down":
             result = volume_down()
+
+        elif intent == "get_brightness":
+            result = get_brightness()
+
+        elif intent == "set_brightness":
+            result = set_brightness(level)
+
+        elif intent == "brightness_up":
+            result = brightness_up()
+
+        elif intent == "brightness_down":
+            result = brightness_down()
 
         else:
             return {
