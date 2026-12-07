@@ -3,6 +3,7 @@ from backend.agents.task_agent import handle_task_command
 from backend.agents.youtube_agent import detect_youtube_command
 from backend.agents.music_agent import handle_music_command
 from backend.agents.file_agent import handle_file_command
+from backend.agents.browser_agent import handle_browser_command
 
 class AgentOrchestrator:
     """
@@ -15,7 +16,8 @@ class AgentOrchestrator:
             "task": handle_task_command,
             "music": handle_music_command,
             "youtube": detect_youtube_command,
-            "file": handle_file_command
+            "file": handle_file_command,
+            "browser": handle_browser_command
         }
 
     def register_agent(self, agent_name: str, agent_handler):
