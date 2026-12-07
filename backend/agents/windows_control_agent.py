@@ -4,6 +4,8 @@ import json
 from backend.llm_service import generate_auxiliary_reply
 from backend.services.cpu_service import get_cpu_info
 from backend.services.ram_service import get_ram_info
+from backend.services.disk_service import get_disk_info
+from backend.services.system_info_service import get_system_info
 from backend.services.volume_service import (
     get_volume,
     set_volume,
@@ -107,7 +109,9 @@ Identify these intents:
 24. get_battery_info
 25. get_cpu_info
 26. get_ram_info
-27. none
+27. get_disk_info
+28. get_system_info
+29. none
 
 Rules:
 - If user asks current volume, use get_volume.
@@ -165,6 +169,24 @@ Rules:
 - If the user asks about CPU name, CPU model,
   CPU usage, CPU cores, or CPU frequency,
   use get_cpu_info.
+
+- If the user asks about disk space, storage capacity,
+  available storage, used storage, or disk usage,
+  use get_disk_info.
+
+- If the user asks about a specific drive such as C:, D: or E:,
+  use get_disk_info.
+
+- Understand these requests in Sinhala, Singlish,
+  English, and mixed Sinhala-English.
+- If the user asks about computer information,
+  system information, Windows version, build number,
+  computer name, manufacturer, laptop model,
+  processor architecture, Python version, or system uptime,
+  use get_system_info.
+
+- Understand these requests in Sinhala, Singlish,
+  English, and mixed Sinhala-English.
 
 Return ONLY valid JSON.
 
@@ -232,6 +254,8 @@ def detect_windows_control_command(user_message: str) -> dict:
             "get_battery_info",
             "get_ram_info",
             "get_cpu_info",
+            "get_disk_info",
+            "get_system_info",
             "none"
         }
 
@@ -423,6 +447,12 @@ def handle_windows_control_command(user_message: str) -> dict:
 
         elif intent == "get_ram_info":
             result = get_ram_info()
+
+        elif intent == "get_disk_info":
+            result = get_disk_info()
+
+        elif intent == "get_system_info":
+            result = get_system_info()
 
         else:
             return {
