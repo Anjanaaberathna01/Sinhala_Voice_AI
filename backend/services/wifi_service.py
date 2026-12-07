@@ -167,7 +167,64 @@ def is_wifi_connected():
 
     except (subprocess.TimeoutExpired, OSError):
         return False
-    
+
+
+def get_wifi_connection_status():
+    """Get Wi-Fi connection state and connected profile."""
+
+    try:
+        result = subprocess.run(
+            ["netsh", "wlan", "show", "interfaces"],
+            capture_output=True,
+            text=True,
+            timeout=15
+        )
+
+        if result.returncode != 0:
+            return {
+                "status": "error",
+                "message": "Unable to get Wi-Fi connection details."
+            }
+
+        output = result.stdout
+
+        state_match = re.search(
+            r"^\s*State\s*:\s*(.+?)\s*$",
+            output,
+            re.MULTILINE | re.IGNORECASE
+        )
+
+        profile_match = re.search(
+            r"^\s*Profile\s*:\s*(.+?)\s*$",
+            output,
+            re.MULTILINE | re.IGNORECASE
+        )
+
+        state = (
+            state_match.group(1).strip()
+            if state_match else "disconnected"
+        )
+
+        connected = state.lower() == "connected"
+
+        return {
+            "status": "success",
+            "connected": connected,
+            "connection_state": state,
+            "profile": (
+                profile_match.group(1).strip()
+                if connected and profile_match
+                else None
+            )
+        }
+
+    except (subprocess.TimeoutExpired, OSError) as e:
+        return {
+            "status": "error",
+            "message": "Wi-Fi connection status check failed.",
+            "details": str(e)
+        }
+
 def turn_wifi_on():
     """Reconnect to the previously connected Wi-Fi profile."""
 

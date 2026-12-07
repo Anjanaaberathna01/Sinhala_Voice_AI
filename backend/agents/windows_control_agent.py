@@ -2,7 +2,8 @@
 import json
 
 from backend.llm_service import generate_auxiliary_reply
-
+from backend.services.cpu_service import get_cpu_info
+from backend.services.ram_service import get_ram_info
 from backend.services.volume_service import (
     get_volume,
     set_volume,
@@ -19,6 +20,7 @@ from backend.services.brightness_service import (
 )
 from backend.services.wifi_service import (
     get_wifi_status,
+    get_wifi_connection_status,
     turn_wifi_on,
     turn_wifi_off
 )
@@ -35,6 +37,7 @@ from backend.services.power_service import (
     lock_pc,
     sign_out_pc
 )
+from backend.services.battery_service import get_battery_info
 
 # Store a Windows power action awaiting user confirmation.
 pending_power_action = None
@@ -89,18 +92,22 @@ Identify these intents:
 9. brightness_up
 10. brightness_down
 11. get_wifi_status
-12. turn_wifi_on
-13. turn_wifi_off
-14. get_bluetooth_status
-15. turn_bluetooth_on
-16. turn_bluetooth_off
-17. shutdown_pc
-18. restart_pc
-19. sleep_pc
-20. hibernate_pc
-21. lock_pc
-22. sign_out_pc
-23. none
+12. get_wifi_connection_status
+13. turn_wifi_on
+14. turn_wifi_off
+15. get_bluetooth_status
+16. turn_bluetooth_on
+17. turn_bluetooth_off
+18. shutdown_pc
+19. restart_pc
+20. sleep_pc
+21. hibernate_pc
+22. lock_pc
+23. sign_out_pc
+24. get_battery_info
+25. get_cpu_info
+26. get_ram_info
+27. none
 
 Rules:
 - If user asks current volume, use get_volume.
@@ -116,15 +123,21 @@ Rules:
   use set_brightness and provide the percentage as level.
 - If user asks to increase screen brightness, use brightness_up.
 - If user asks to decrease screen brightness, use brightness_down.
+- If user asks current Wi-Fi connection status,
+  use get_wifi_connection_status.
 - If user asks current Wi-Fi status,
   use get_wifi_status.
+- If user asks whether Wi-Fi is connected to a network,
+  use get_wifi_connection_status.
 - If user asks to turn Wi-Fi on or enable Wi-Fi,
   use turn_wifi_on.
 - If user asks to turn Wi-Fi off or disable Wi-Fi,
   use turn_wifi_off.
 - If user asks current Bluetooth status,
   use get_bluetooth_status.
-
+- If the user asks about RAM, memory usage,
+  total memory, used memory, or available memory,
+  use get_ram_info.
 - If user asks to turn Bluetooth on or enable Bluetooth,
   use turn_bluetooth_on.
 
@@ -147,6 +160,11 @@ Rules:
 
 - If user asks to sign out or log off,
   use sign_out_pc.
+- If user asks for battery percentage or charging status,
+  use get_battery_info.
+- If the user asks about CPU name, CPU model,
+  CPU usage, CPU cores, or CPU frequency,
+  use get_cpu_info.
 
 Return ONLY valid JSON.
 
@@ -201,6 +219,7 @@ def detect_windows_control_command(user_message: str) -> dict:
             "get_wifi_status",
             "turn_wifi_on",
             "turn_wifi_off",
+            "get_wifi_connection_status",
             "get_bluetooth_status",
             "turn_bluetooth_on",
             "turn_bluetooth_off",
@@ -210,6 +229,9 @@ def detect_windows_control_command(user_message: str) -> dict:
             "hibernate_pc",
             "lock_pc",
             "sign_out_pc",
+            "get_battery_info",
+            "get_ram_info",
+            "get_cpu_info",
             "none"
         }
 
@@ -375,6 +397,9 @@ def handle_windows_control_command(user_message: str) -> dict:
         elif intent == "get_wifi_status":
             result = get_wifi_status()
 
+        elif intent == "get_wifi_connection_status":
+            result = get_wifi_connection_status()
+
         elif intent == "turn_wifi_on":
             result = turn_wifi_on()
 
@@ -389,6 +414,15 @@ def handle_windows_control_command(user_message: str) -> dict:
 
         elif intent == "turn_bluetooth_off":
             result = turn_bluetooth_off()
+
+        elif intent == "get_battery_info":
+            result = get_battery_info()
+
+        elif intent == "get_cpu_info":
+            result = get_cpu_info()
+
+        elif intent == "get_ram_info":
+            result = get_ram_info()
 
         else:
             return {
