@@ -5,7 +5,9 @@ from pathlib import Path
 from sys import path
 
 from backend.services.file_security_service import validate_path
-
+from backend.services.folder_permission_service import (
+    get_authorized_folders
+)
 
 def _check_path_access(target_path: str, must_exist: bool = False) -> dict:
     """
@@ -210,6 +212,139 @@ def search_files(folder_path: str, query: str) -> dict:
             "details": str(e)
         }
 
+def search_all_authorized_folders(query: str) -> dict:
+    """
+    Search for files and folders across all
+    active authorized folders.
+    """
+
+    if not query or not query.strip():
+        return {
+            "status": "error",
+            "message": "Search query cannot be empty."
+        }
+
+    try:
+        authorized = get_authorized_folders()
+
+        if authorized["status"] != "success":
+            return authorized
+
+        folders = authorized["folders"]
+
+        if not folders:
+            return {
+                "status": "success",
+                "query": query,
+                "total_found": 0,
+                "results": [],
+                "message": "No authorized folders available."
+            }
+
+        all_results = []
+        seen_paths = set()
+
+        for folder in folders:
+
+            folder_path = folder["folder_path"]
+
+            result = search_files(
+                folder_path,
+                query.strip()
+            )
+
+            if result["status"] != "success":
+                continue
+
+            for item in result["results"]:
+
+                normalized_path = str(
+                    Path(item["path"]).resolve()
+                ).casefold()
+
+                if normalized_path in seen_paths:
+                    continue
+
+                seen_paths.add(normalized_path)
+                all_results.append(item)
+
+        return {
+            "status": "success",
+            "query": query,
+            "total_found": len(all_results),
+            "results": all_results
+        }
+
+    except (OSError, ValueError, RuntimeError) as e:
+        return {
+            "status": "error",
+            "message": "Unable to search authorized folders.",
+            "details": str(e)
+        }
+
+def find_and_open_file(query: str) -> dict:
+    """Find a file in authorized folders and open it."""
+
+    search_result = search_all_authorized_folders(query)
+
+    if search_result["status"] != "success":
+        return search_result
+
+    file_results = [
+        item for item in search_result["results"]
+        if item["type"] == "file"
+    ]
+
+    if not file_results:
+        return {
+            "status": "not_found",
+            "message": "No matching file found.",
+            "query": query
+        }
+
+    if len(file_results) > 1:
+        return {
+            "status": "multiple_found",
+            "message": "Multiple matching files found. Please select one.",
+            "results": file_results
+        }
+
+    selected_file = file_results[0]
+
+    return open_file(selected_file["path"])
+
+
+def find_and_open_folder(query: str) -> dict:
+    """Find a folder in authorized locations and open it."""
+
+    search_result = search_all_authorized_folders(query)
+
+    if search_result["status"] != "success":
+        return search_result
+
+    folder_results = [
+        item for item in search_result["results"]
+        if item["type"] == "folder"
+    ]
+
+    if not folder_results:
+        return {
+            "status": "not_found",
+            "message": "No matching folder found.",
+            "query": query
+        }
+
+    if len(folder_results) > 1:
+        return {
+            "status": "multiple_found",
+            "message": "Multiple matching folders found. Please select one.",
+            "results": folder_results
+        }
+
+    selected_folder = folder_results[0]
+
+    return open_folder(selected_folder["path"])
+
 
 def open_file(file_path: str) -> dict:
     """Open a file using its default Windows application."""
@@ -404,6 +539,104 @@ def read_file(file_path: str) -> dict:
         return {
             "status": "error",
             "message": "Unable to read file.",
+            "details": str(e)
+        }
+
+
+def search_file_content(folder_path: str, query: str) -> dict:
+    """Search for text inside authorized text files."""
+
+    try:
+        access = _check_path_access(folder_path, must_exist=True)
+
+        if access["status"] != "success":
+            return access
+
+        path = Path(access["path"])
+
+        if not path.is_dir():
+            return {
+                "status": "error",
+                "message": "Folder does not exist or is invalid."
+            }
+
+        if not query or not query.strip():
+            return {
+                "status": "error",
+                "message": "Search query cannot be empty."
+            }
+
+        supported_extensions = {
+            ".txt", ".py", ".md", ".json",
+            ".csv", ".html", ".css", ".js",
+            ".xml", ".log", ".yaml", ".yml"
+        }
+
+        results = []
+        scanned_files = 0
+        skipped_files = 0
+
+        for root, dirs, files in os.walk(path):
+
+            dirs[:] = [
+                d for d in dirs
+                if not (Path(root) / d).is_symlink()
+            ]
+
+            for name in files:
+                file_path = Path(root) / name
+
+                if file_path.is_symlink():
+                    skipped_files += 1
+                    continue
+
+                if file_path.suffix.lower() not in supported_extensions:
+                    skipped_files += 1
+                    continue
+
+                file_access = _check_path_access(
+                    str(file_path),
+                    must_exist=True
+                )
+
+                if file_access["status"] != "success":
+                    skipped_files += 1
+                    continue
+
+                scanned_files += 1
+
+                try:
+                    with file_path.open(
+                        "r",
+                        encoding="utf-8"
+                    ) as file:
+                        for line_number, line in enumerate(file, start=1):
+
+                            if query.strip().casefold() in line.casefold():
+                                results.append({
+                                    "file_name": name,
+                                    "file_path": str(file_path),
+                                    "line_number": line_number,
+                                    "matching_text": line.strip()
+                                })
+
+                except (UnicodeDecodeError, OSError):
+                    skipped_files += 1
+                    continue
+
+        return {
+            "status": "success",
+            "query": query,
+            "scanned_files": scanned_files,
+            "skipped_files": skipped_files,
+            "total_matches": len(results),
+            "results": results
+        }
+
+    except (OSError, ValueError) as e:
+        return {
+            "status": "error",
+            "message": "Unable to search file contents.",
             "details": str(e)
         }
 

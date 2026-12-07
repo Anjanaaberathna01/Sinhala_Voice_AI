@@ -7,6 +7,8 @@ from backend.services.file_service import (
     list_folder_contents,
     get_folder_info,
     open_folder,
+    search_all_authorized_folders,
+    search_file_content,
     search_files,
     open_file,
     create_file,
@@ -19,12 +21,15 @@ from backend.services.file_service import (
     copy_folder,
     move_folder,
     delete_file,
-    delete_folder
+    delete_folder,
+    find_and_open_file,
+    find_and_open_folder
 )
 
 # Store the pending delete action temporarily.
 pending_file_action = None
-
+# Store multiple search results temporarily.
+pending_file_selection = None
 
 def detect_confirmation(user_message: str) -> str:
     """
@@ -77,6 +82,64 @@ def detect_confirmation(user_message: str) -> str:
 
     return "unknown"
 
+def handle_file_selection(user_message: str) -> dict:
+    """
+    Handle selection of a file or folder
+    from multiple search results.
+    """
+
+    global pending_file_selection
+
+    if pending_file_selection is None:
+        return {
+            "status": "ignored",
+            "message": "No pending file selection."
+        }
+
+    message = user_message.strip()
+
+    if message.lower() in ("cancel", "no", "epa", "na", "නෑ", "එපා"):
+        pending_file_selection = None
+
+        return {
+            "status": "cancelled",
+            "message": "File selection cancelled."
+        }
+
+    if not message.isdigit():
+        return {
+            "status": "selection_required",
+            "message": "Please enter a valid result number."
+        }
+
+    selected_number = int(message)
+
+    results = pending_file_selection["results"]
+
+    if selected_number < 1 or selected_number > len(results):
+        return {
+            "status": "selection_required",
+            "message": "Invalid selection number.",
+            "total_available": len(results)
+        }
+
+    selected_item = results[selected_number - 1]
+
+    pending_file_selection = None
+
+    if selected_item["type"] == "file":
+        result = open_file(selected_item["path"])
+    else:
+        result = open_folder(selected_item["path"])
+
+    return {
+        "status": result.get("status", "error"),
+        "intent": "open_selected_item",
+        "selected": selected_item,
+        "result": result
+    }
+
+
 FILE_COMMAND_SYSTEM = """
 You are a file and folder command classifier
 for a multilingual personal voice assistant named ARIA.
@@ -94,6 +157,9 @@ Supported intents:
 - folder_info
 - open_folder
 - search_files
+- search_file_content
+- find_open_file
+- find_open_folder
 - open_file
 - create_file
 - read_file
@@ -106,6 +172,8 @@ Supported intents:
 - move_folder
 - delete_file
 - delete_folder
+- find_and_open_file
+- find_and_open_folder
 - none
 
 Return ONLY valid JSON.
@@ -129,6 +197,19 @@ Rules:
 - Never invent file paths.
 - If a required path is missing, use an empty string.
 - If the user is having a normal conversation, use intent "none".
+- If the user is asking about a file or folder, but the intent is unclear, use intent "none".
+- find_and_open_file: Search all authorized folders for a file using query.
+- find_and_open_folder: Search all authorized folders for a folder using query.
+- If the user is asking to open a file or folder, but the path is not provided, use find_and_open_file or find_and_open_folder with the query.
+- find_and_open_file: Search all authorized folders for a file using query.
+- find_and_open_folder: Search all authorized folders for a folder using query.
+- search_file_content: Search for specific text inside files.
+- For search_file_content, path must contain the folder path to search.
+- For search_file_content, query must contain the exact text or keyword to find inside files.
+- Use search_file_content when the user asks to find text, words, or information inside file contents.
+- Do not use search_files when the user wants to search inside file contents.
+- Do not use search_file_content when the user only wants to search file names.
+
 """
 
 
@@ -187,6 +268,11 @@ def handle_file_command(user_message: str) -> dict:
     """
 
     global pending_file_action
+    global pending_file_selection
+
+    # Handle an existing multiple-result selection first.
+    if pending_file_selection is not None:
+        return handle_file_selection(user_message)
 
     # Handle an existing pending operation.
     if pending_file_action is not None:
@@ -340,6 +426,9 @@ def handle_file_command(user_message: str) -> dict:
         elif intent == "search_files":
             result = search_files(path, query)
 
+        elif intent == "search_file_content":
+            result = search_file_content(path, query)
+
         elif intent == "open_file":
             result = open_file(path)
 
@@ -454,6 +543,67 @@ def handle_file_command(user_message: str) -> dict:
                 "path": source_path,
                 "message": "Please confirm before deleting."
             }
+
+        elif intent in (
+                "find_open_file",
+                "find_open_folder",
+                "find_and_open_file",
+                "find_and_open_folder"
+            ):
+
+            search_result = search_all_authorized_folders(query)
+
+            if search_result["status"] != "success":
+                return search_result
+
+            expected_type = (
+                "file"
+                if intent in ("find_open_file", "find_and_open_file")
+                else "folder"
+            )
+            matching_results = [
+                item
+                for item in search_result["results"]
+                if item["type"] == expected_type
+            ]
+
+            if not matching_results:
+                return {
+                    "status": "not_found",
+                    "intent": intent,
+                    "message": "No matching item found.",
+                    "query": query
+                }
+
+            if len(matching_results) > 1:
+
+                pending_file_selection = {
+                    "intent": intent,
+                    "results": matching_results
+                }
+
+                return {
+                    "status": "multiple_found",
+                    "intent": intent,
+                    "total_found": len(matching_results),
+                    "message": "Multiple results found. Please select one.",
+                    "results": [
+                        {
+                            "number": index + 1,
+                            "name": item["name"],
+                            "path": item["path"],
+                            "type": item["type"]
+                        }
+                        for index, item in enumerate(matching_results)
+                    ]
+                }
+
+            selected_item = matching_results[0]
+
+            if expected_type == "file":
+                result = open_file(selected_item["path"])
+            else:
+                result = open_folder(selected_item["path"])
 
         else:
             return {
