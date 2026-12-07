@@ -22,6 +22,11 @@ from backend.services.wifi_service import (
     turn_wifi_on,
     turn_wifi_off
 )
+from backend.services.bluetooth_service import (
+    get_bluetooth_status,
+    turn_bluetooth_on,
+    turn_bluetooth_off
+)
 
 WINDOWS_CONTROL_SYSTEM = """
 You are a Windows control command classifier
@@ -48,7 +53,10 @@ Identify these intents:
 11. get_wifi_status
 12. turn_wifi_on
 13. turn_wifi_off
-14. none
+14. get_bluetooth_status
+15. turn_bluetooth_on
+16. turn_bluetooth_off
+17. none
 
 Rules:
 - If user asks current volume, use get_volume.
@@ -70,6 +78,14 @@ Rules:
   use turn_wifi_on.
 - If user asks to turn Wi-Fi off or disable Wi-Fi,
   use turn_wifi_off.
+- If user asks current Bluetooth status,
+  use get_bluetooth_status.
+
+- If user asks to turn Bluetooth on or enable Bluetooth,
+  use turn_bluetooth_on.
+
+- If user asks to turn Bluetooth off or disable Bluetooth,
+  use turn_bluetooth_off.
 
 Return ONLY valid JSON.
 
@@ -124,6 +140,9 @@ def detect_windows_control_command(user_message: str) -> dict:
             "get_wifi_status",
             "turn_wifi_on",
             "turn_wifi_off",
+            "get_bluetooth_status",
+            "turn_bluetooth_on",
+            "turn_bluetooth_off",
             "none"
         }
 
@@ -219,6 +238,15 @@ def handle_windows_control_command(user_message: str) -> dict:
 
         elif intent == "turn_wifi_off":
             result = turn_wifi_off()
+
+        elif intent == "get_bluetooth_status":
+            result = get_bluetooth_status()
+
+        elif intent == "turn_bluetooth_on":
+            result = turn_bluetooth_on()
+            
+        elif intent == "turn_bluetooth_off":
+            result = turn_bluetooth_off()
         else:
             return {
                 "status": "error",
