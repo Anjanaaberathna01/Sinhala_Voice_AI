@@ -103,3 +103,69 @@ def unmute_volume() -> dict:
             "status": "error",
             "message": str(e)
         }
+
+
+def volume_up(step: int = 10) -> dict:
+    """Increase system volume by a percentage step."""
+
+    try:
+        if not 1 <= step <= 100:
+            return {
+                "status": "error",
+                "message": "Step must be between 1 and 100."
+            }
+
+        volume = get_volume_interface()
+
+        current_volume = volume.GetMasterVolumeLevelScalar() * 100
+
+        new_volume = min(100, round(current_volume) + step)
+
+        volume.SetMasterVolumeLevelScalar(
+            new_volume / 100,
+            None
+        )
+
+        return {
+            "status": "success",
+            "volume": new_volume
+        }
+
+    except Exception as e:
+        return {
+            "status": "error",
+            "message": str(e)
+        }
+
+
+def volume_down(step: int = 10) -> dict:
+    """Decrease system volume by a percentage step."""
+
+    try:
+        if not 1 <= step <= 100:
+            return {
+                "status": "error",
+                "message": "Step must be between 1 and 100."
+            }
+
+        volume = get_volume_interface()
+
+        current_volume = volume.GetMasterVolumeLevelScalar() * 100
+
+        new_volume = max(0, round(current_volume) - step)
+
+        volume.SetMasterVolumeLevelScalar(
+            new_volume / 100,
+            None
+        )
+
+        return {
+            "status": "success",
+            "volume": new_volume
+        }
+
+    except Exception as e:
+        return {
+            "status": "error",
+            "message": str(e)
+        }
