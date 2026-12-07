@@ -209,6 +209,11 @@ Rules:
 - Use search_file_content when the user asks to find text, words, or information inside file contents.
 - Do not use search_files when the user wants to search inside file contents.
 - Do not use search_file_content when the user only wants to search file names.
+- If the user says search inside files, search file contents, find words written inside a file, or find text in documents, ALWAYS use search_file_content.
+- search_file_content is different from search_files.
+- search_files searches only file and folder names.
+- search_file_content searches text written inside supported files.
+- When the user asks to search inside file contents, never use search_files.
 
 """
 

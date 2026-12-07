@@ -546,6 +546,8 @@ def read_file(file_path: str) -> dict:
 def search_file_content(folder_path: str, query: str) -> dict:
     """Search for text inside authorized text files."""
 
+    MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
+
     try:
         access = _check_path_access(folder_path, must_exist=True)
 
@@ -600,6 +602,18 @@ def search_file_content(folder_path: str, query: str) -> dict:
                 )
 
                 if file_access["status"] != "success":
+                    skipped_files += 1
+                    continue
+
+                # Skip files larger than 10 MB.
+                try:
+                    file_size = file_path.stat().st_size
+
+                    if file_size > MAX_FILE_SIZE:
+                        skipped_files += 1
+                        continue
+
+                except OSError:
                     skipped_files += 1
                     continue
 

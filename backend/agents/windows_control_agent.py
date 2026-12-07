@@ -27,6 +27,44 @@ from backend.services.bluetooth_service import (
     turn_bluetooth_on,
     turn_bluetooth_off
 )
+from backend.services.power_service import (
+    shutdown_pc,
+    restart_pc,
+    sleep_pc,
+    hibernate_pc,
+    lock_pc,
+    sign_out_pc
+)
+
+# Store a Windows power action awaiting user confirmation.
+pending_power_action = None
+
+
+def detect_power_confirmation(user_message: str) -> str:
+    """Detect confirmation or cancellation of a pending power action."""
+
+    message = user_message.strip().lower()
+
+    yes_words = {
+        "yes", "yeah", "yep", "confirm", "okay", "ok",
+        "do it", "yes do it", "ow", "ow machan",
+        "hari", "hari karanna", "ela", "karanna",
+        "ඔව්", "හරි", "කරන්න", "එකඟයි"
+    }
+
+    no_words = {
+        "no", "cancel", "stop", "don't", "dont",
+        "epa", "na", "eppa", "epa karanna",
+        "naha", "næ", "නැහැ", "නෑ", "එපා"
+    }
+
+    if message in yes_words:
+        return "confirm"
+
+    if message in no_words:
+        return "cancel"
+
+    return "unknown"
 
 WINDOWS_CONTROL_SYSTEM = """
 You are a Windows control command classifier
@@ -56,7 +94,13 @@ Identify these intents:
 14. get_bluetooth_status
 15. turn_bluetooth_on
 16. turn_bluetooth_off
-17. none
+17. shutdown_pc
+18. restart_pc
+19. sleep_pc
+20. hibernate_pc
+21. lock_pc
+22. sign_out_pc
+23. none
 
 Rules:
 - If user asks current volume, use get_volume.
@@ -86,6 +130,23 @@ Rules:
 
 - If user asks to turn Bluetooth off or disable Bluetooth,
   use turn_bluetooth_off.
+- If user asks to shut down the computer,
+  use shutdown_pc.
+
+- If user asks to restart the computer,
+  use restart_pc.
+
+- If user asks to put the computer to sleep,
+  use sleep_pc.
+
+- If user asks to hibernate the computer,
+  use hibernate_pc.
+
+- If user asks to lock the computer,
+  use lock_pc.
+
+- If user asks to sign out or log off,
+  use sign_out_pc.
 
 Return ONLY valid JSON.
 
@@ -143,6 +204,12 @@ def detect_windows_control_command(user_message: str) -> dict:
             "get_bluetooth_status",
             "turn_bluetooth_on",
             "turn_bluetooth_off",
+            "shutdown_pc",
+            "restart_pc",
+            "sleep_pc",
+            "hibernate_pc",
+            "lock_pc",
+            "sign_out_pc",
             "none"
         }
 
@@ -184,9 +251,64 @@ def detect_windows_control_command(user_message: str) -> dict:
 
 def handle_windows_control_command(user_message: str) -> dict:
     """
-    Detect and execute Windows volume control commands.
+    Detect and execute Windows control commands.
+    Power actions require explicit user confirmation.
     """
 
+    global pending_power_action
+
+    # Handle a pending power action first.
+    if pending_power_action is not None:
+
+        confirmation = detect_power_confirmation(user_message)
+
+        if confirmation == "cancel":
+            cancelled_action = pending_power_action
+            pending_power_action = None
+
+            return {
+                "status": "cancelled",
+                "intent": cancelled_action,
+                "message": "Windows power action cancelled."
+            }
+
+        if confirmation == "confirm":
+            action = pending_power_action
+            pending_power_action = None
+
+            power_actions = {
+                "shutdown_pc": shutdown_pc,
+                "restart_pc": restart_pc,
+                "sleep_pc": sleep_pc,
+                "hibernate_pc": hibernate_pc,
+                "lock_pc": lock_pc,
+                "sign_out_pc": sign_out_pc
+            }
+
+            try:
+                result = power_actions[action]()
+
+                return {
+                    "status": result.get("status", "error"),
+                    "intent": action,
+                    "result": result
+                }
+
+            except Exception as e:
+                return {
+                    "status": "error",
+                    "intent": action,
+                    "message": "Confirmed power action failed.",
+                    "details": str(e)
+                }
+
+        return {
+            "status": "confirmation_required",
+            "intent": pending_power_action,
+            "message": "Please confirm or cancel the pending power action."
+        }
+
+    # Detect a new command.
     command = detect_windows_control_command(user_message)
 
     intent = command["intent"]
@@ -199,6 +321,26 @@ def handle_windows_control_command(user_message: str) -> dict:
             "message": "No Windows control command detected."
         }
 
+    # Power actions must wait for confirmation.
+    power_intents = {
+        "shutdown_pc",
+        "restart_pc",
+        "sleep_pc",
+        "hibernate_pc",
+        "lock_pc",
+        "sign_out_pc"
+    }
+
+    if intent in power_intents:
+        pending_power_action = intent
+
+        return {
+            "status": "confirmation_required",
+            "intent": intent,
+            "message": f"Please confirm before executing {intent}."
+        }
+
+    # Execute normal Windows controls.
     try:
         if intent == "get_volume":
             result = get_volume()
@@ -211,10 +353,10 @@ def handle_windows_control_command(user_message: str) -> dict:
 
         elif intent == "unmute_volume":
             result = unmute_volume()
-       
+
         elif intent == "volume_up":
             result = volume_up()
-        
+
         elif intent == "volume_down":
             result = volume_down()
 
@@ -244,9 +386,10 @@ def handle_windows_control_command(user_message: str) -> dict:
 
         elif intent == "turn_bluetooth_on":
             result = turn_bluetooth_on()
-            
+
         elif intent == "turn_bluetooth_off":
             result = turn_bluetooth_off()
+
         else:
             return {
                 "status": "error",
