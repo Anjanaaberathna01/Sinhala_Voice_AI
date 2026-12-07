@@ -1,7 +1,55 @@
 
 import subprocess
-
+import re
+from pathlib import Path
 from backend.services.permission_service import has_permission
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+LAST_WIFI_PROFILE_FILE = (
+    PROJECT_ROOT / "data" / "last_wifi_profile.txt"
+)
+
+
+def save_connected_wifi_profile():
+    """Save the currently connected Wi-Fi profile name."""
+
+    try:
+        result = subprocess.run(
+            ["netsh", "wlan", "show", "interfaces"],
+            capture_output=True,
+            text=True,
+            timeout=15
+        )
+
+        if result.returncode != 0:
+            return False
+
+        match = re.search(
+            r"^\s*Profile\s*:\s*(.+?)\s*$",
+            result.stdout,
+            re.MULTILINE | re.IGNORECASE
+        )
+
+        if not match:
+            return False
+
+        profile_name = match.group(1).strip()
+
+        LAST_WIFI_PROFILE_FILE.parent.mkdir(
+            parents=True,
+            exist_ok=True
+        )
+
+        LAST_WIFI_PROFILE_FILE.write_text(
+            profile_name,
+            encoding="utf-8"
+        )
+
+        return True
+
+    except (subprocess.TimeoutExpired, OSError):
+        return False
 
 def get_wifi_adapter():
     """Automatically detect the physical Wi-Fi adapter."""
@@ -88,9 +136,40 @@ def get_wifi_status():
             "message": "Wi-Fi status check failed."
         }
 
+def is_wifi_connected():
+    """Check whether Wi-Fi is connected to a network."""
 
+    try:
+        result = subprocess.run(
+            [
+                "netsh",
+                "wlan",
+                "show",
+                "interfaces"
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15
+        )
+
+        if result.returncode != 0:
+            return False
+
+        match = re.search(
+            r"^\s*State\s*:\s*(.+?)\s*$",
+            result.stdout,
+            re.MULTILINE | re.IGNORECASE
+        )
+
+        return bool(
+            match and match.group(1).strip().lower() == "connected"
+        )
+
+    except (subprocess.TimeoutExpired, OSError):
+        return False
+    
 def turn_wifi_on():
-    """Turn Wi-Fi on after checking saved permission."""
+    """Reconnect to the previously connected Wi-Fi profile."""
 
     if not has_permission("wifi_control"):
         return {
@@ -106,47 +185,70 @@ def turn_wifi_on():
             "message": "Wi-Fi adapter not found."
         }
 
-    powershell_command = (
-        "Get-NetAdapter -Physical | "
-        "Where-Object { $_.Name -eq "
-        f"'{adapter_name}' "
-        "} | Enable-NetAdapter -Confirm:$false"
-    )
+    if not LAST_WIFI_PROFILE_FILE.exists():
+        return {
+            "status": "error",
+            "message": "No saved Wi-Fi profile found."
+        }
+
+    profile_name = LAST_WIFI_PROFILE_FILE.read_text(
+        encoding="utf-8"
+    ).strip()
+
+    if not profile_name:
+        return {
+            "status": "error",
+            "message": "Saved Wi-Fi profile is empty."
+        }
 
     try:
         result = subprocess.run(
             [
-                "powershell",
-                "-NoProfile",
-                "-Command",
-                powershell_command
+                "netsh",
+                "wlan",
+                "connect",
+                f"name={profile_name}",
+                f"interface={adapter_name}"
             ],
             capture_output=True,
             text=True,
-            timeout=30
+            timeout=20
         )
 
         if result.returncode != 0:
             return {
                 "status": "error",
-                "message": result.stderr.strip() or
-                           "Unable to turn Wi-Fi on."
+                "message": result.stderr.strip()
+                or result.stdout.strip()
+                or "Unable to connect to saved Wi-Fi profile."
+            }
+
+        # Verify the actual Wi-Fi connection.
+        if is_wifi_connected():
+            return {
+                "status": "success",
+                "message": "Connected to Wi-Fi successfully.",
+                "profile": profile_name,
+                "adapter": adapter_name
             }
 
         return {
-            "status": "success",
-            "message": "Wi-Fi turned on successfully."
+            "status": "connecting",
+            "message": "Wi-Fi connection request sent. Connection is not confirmed yet.",
+            "profile": profile_name,
+            "adapter": adapter_name
         }
 
-    except (subprocess.TimeoutExpired, OSError):
+    except (subprocess.TimeoutExpired, OSError) as e:
         return {
             "status": "error",
-            "message": "Wi-Fi activation failed."
+            "message": "Wi-Fi connection failed.",
+            "details": str(e)
         }
 
 
 def turn_wifi_off():
-    """Turn Wi-Fi off after checking saved permission."""
+    """Disconnect from the current Wi-Fi network."""
 
     if not has_permission("wifi_control"):
         return {
@@ -162,40 +264,38 @@ def turn_wifi_off():
             "message": "Wi-Fi adapter not found."
         }
 
-    powershell_command = (
-        "Get-NetAdapter -Physical | "
-        "Where-Object { $_.Name -eq "
-        f"'{adapter_name}' "
-        "} | Disable-NetAdapter -Confirm:$false"
-    )
+    # Save the currently connected Wi-Fi profile.
+    save_connected_wifi_profile()
 
     try:
         result = subprocess.run(
             [
-                "powershell",
-                "-NoProfile",
-                "-Command",
-                powershell_command
+                "netsh",
+                "wlan",
+                "disconnect",
+                f"interface={adapter_name}"
             ],
             capture_output=True,
             text=True,
-            timeout=30
+            timeout=15
         )
 
         if result.returncode != 0:
             return {
                 "status": "error",
-                "message": result.stderr.strip() or
-                           "Unable to turn Wi-Fi off."
+                "message": result.stderr.strip()
+                or "Unable to disconnect from Wi-Fi."
             }
 
         return {
             "status": "success",
-            "message": "Wi-Fi turned off successfully."
+            "message": "Disconnected from Wi-Fi successfully.",
+            "adapter": adapter_name
         }
 
-    except (subprocess.TimeoutExpired, OSError):
+    except (subprocess.TimeoutExpired, OSError) as e:
         return {
             "status": "error",
-            "message": "Wi-Fi deactivation failed."
+            "message": "Wi-Fi disconnection failed.",
+            "details": str(e)
         }

@@ -17,7 +17,11 @@ from backend.services.brightness_service import (
     brightness_up,
     brightness_down
 )
-
+from backend.services.wifi_service import (
+    get_wifi_status,
+    turn_wifi_on,
+    turn_wifi_off
+)
 
 WINDOWS_CONTROL_SYSTEM = """
 You are a Windows control command classifier
@@ -41,7 +45,10 @@ Identify these intents:
 8. set_brightness
 9. brightness_up
 10. brightness_down
-11. none
+11. get_wifi_status
+12. turn_wifi_on
+13. turn_wifi_off
+14. none
 
 Rules:
 - If user asks current volume, use get_volume.
@@ -57,6 +64,12 @@ Rules:
   use set_brightness and provide the percentage as level.
 - If user asks to increase screen brightness, use brightness_up.
 - If user asks to decrease screen brightness, use brightness_down.
+- If user asks current Wi-Fi status,
+  use get_wifi_status.
+- If user asks to turn Wi-Fi on or enable Wi-Fi,
+  use turn_wifi_on.
+- If user asks to turn Wi-Fi off or disable Wi-Fi,
+  use turn_wifi_off.
 
 Return ONLY valid JSON.
 
@@ -108,6 +121,9 @@ def detect_windows_control_command(user_message: str) -> dict:
             "set_brightness",
             "brightness_up",
             "brightness_down",
+            "get_wifi_status",
+            "turn_wifi_on",
+            "turn_wifi_off",
             "none"
         }
 
@@ -195,6 +211,14 @@ def handle_windows_control_command(user_message: str) -> dict:
         elif intent == "brightness_down":
             result = brightness_down()
 
+        elif intent == "get_wifi_status":
+            result = get_wifi_status()
+
+        elif intent == "turn_wifi_on":
+            result = turn_wifi_on()
+
+        elif intent == "turn_wifi_off":
+            result = turn_wifi_off()
         else:
             return {
                 "status": "error",
