@@ -1,12 +1,13 @@
-
 import gc
 import importlib
 import importlib.util
 import sys
+import re
 import threading
 import uuid
 import time
 from pathlib import Path
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 TTS_DIR = BASE_DIR / "ai_models" / "tts"
@@ -112,6 +113,35 @@ def initialize_tts(voice: str = "female"):
     """Load the selected TTS model during backend startup."""
     with _tts_lock:
         _load_model(voice)
+def prepare_tts_text(text: str) -> str:
+    """
+    Convert common English acronyms into Sinhala pronunciation
+    before Sinhala romanization.
+    """
+
+    replacements = {
+        "ARIA": "ආරියා",
+        "PDF": "පී ඩී එෆ්",
+        "AI": "ඒ අයි",
+        "API": "ඒ පී අයි",
+        "CPU": "සී පී යූ",
+        "RAM": "රැම්",
+        "USB": "යූ එස් බී",
+        "URL": "යූ ආර් එල්",
+    }
+
+    pattern = re.compile(
+        r"\b(" + "|".join(
+            re.escape(word)
+            for word in sorted(replacements, key=len, reverse=True)
+        ) + r")\b",
+        re.IGNORECASE
+    )
+
+    return pattern.sub(
+        lambda match: replacements[match.group(0).upper()],
+        text
+    )
 
 def text_to_speech(text: str, voice: str = "female") -> str:
     if not text or not text.strip():
@@ -128,7 +158,8 @@ def text_to_speech(text: str, voice: str = "female") -> str:
         # Step 2: Romanization
         roman_start = time.perf_counter()
 
-        roman_text = _loaded_romanizer(text.strip())
+        prepared_text = prepare_tts_text(text.strip())
+        roman_text = _loaded_romanizer(prepared_text)
 
         roman_time = time.perf_counter() - roman_start
 
@@ -159,3 +190,4 @@ def text_to_speech(text: str, voice: str = "female") -> str:
         print("===================================\n")
 
     return str(output_path)
+

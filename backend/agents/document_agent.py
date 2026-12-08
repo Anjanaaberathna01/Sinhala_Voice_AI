@@ -2,8 +2,19 @@
 import json
 
 from backend.llm_service import generate_auxiliary_reply
+
+from backend.documents.document_translation import translate_document_text
+from backend.tts_service import text_to_speech
+from backend.documents.pdf_writer import create_pdf_document
 from backend.documents.document_reader import read_document
 from backend.documents.document_summary import summarize_document
+from backend.documents.word_to_pdf import convert_word_to_pdf
+from backend.documents.pdf_to_word import convert_pdf_to_word
+
+from backend.documents.document_generation import (
+    generate_document_content,
+    create_cover_letter_word
+)
 
 
 DOCUMENT_COMMAND_SYSTEM = """
@@ -18,6 +29,10 @@ Understand:
 Supported intents:
 - read_document
 - summarize_document
+- create_pdf_document
+- convert_word_to_pdf
+- convert_pdf_to_word
+- create_cover_letter
 - none
 
 Return ONLY valid JSON.
@@ -26,22 +41,90 @@ Format:
 {
     "intent": "intent_name",
     "file_path": "",
+    "destination_path": "",
+    "document_title": "",
+    "paragraphs": [],
     "detail": "normal",
-    "output_language": "auto"
+    "output_language": "auto",
+    "job_title": "",
+    "job_description": ""
 }
 
-Rules:
-- read_document: User wants to read or extract text from a document.
-- summarize_document: User wants a document summary.
-- file_path: Use only a path explicitly provided by the user.
+General rules:
+- Use only paths explicitly provided by the user.
 - Never invent file paths.
+- For reading and summarizing, file_path is the source document path.
+- For conversions, file_path is the source file path.
+- For conversions, destination_path is the optional output path.
+- For PDF creation, destination_path is the output PDF path.
+- If the intent is unclear, use none.
+
+Reading:
+- read_document: Read or extract text from an existing PDF or DOCX.
+
+Summarizing:
+- summarize_document: Summarize an existing document.
 - detail can be short, normal, or detailed.
 - output_language defaults to auto.
 - Only change output_language if the user explicitly requests
   a different summary language or translation.
-- The language of the voice command must not determine
-  the summary language.
-- If the intent is unclear, use none.
+- The command language must not determine summary language.
+
+PDF creation:
+- create_pdf_document: Create a new PDF document.
+- Extract the requested document title.
+- Extract all requested content as a list of paragraphs.
+- Put the explicitly provided output path in destination_path.
+- If no output path is provided, use an empty string.
+- If no title is provided, use an empty string.
+- If no content is provided, use an empty paragraphs list.
+- Do not confuse creating a PDF with reading an existing PDF.
+
+Word to PDF:
+- convert_word_to_pdf: Convert an existing Word DOCX to PDF.
+- Understand:
+  "Convert Word to PDF",
+  "Save this Word document as PDF",
+  "Word eka PDF karanna",
+  "Word file eka PDF ekak widihata save karanna",
+  "Word එක PDF කරන්න".
+- Put the source Word path in file_path.
+- Put the explicitly provided output PDF path in destination_path.
+- Never confuse conversion with creating a new PDF.
+
+PDF to Word:
+- convert_pdf_to_word: Convert an existing PDF to Word DOCX.
+- Understand:
+  "Convert PDF to Word",
+  "Save this PDF as a Word document",
+  "PDF eka Word karanna",
+  "PDF eka Word document ekak widihata save karanna",
+  "PDF එක Word කරන්න".
+- Put the source PDF path in file_path.
+- Put the explicitly provided output DOCX path in destination_path.
+- Never confuse conversion with reading or summarizing.
+
+Cover Letter:
+- The ONLY valid intent for generating a cover letter is
+  create_cover_letter.
+- Never use create_cover_letter_word or generate_document_content
+  as the intent.
+- Generate a professional job application cover letter using
+  the applicant's existing CV.
+- Understand English, Sinhala, Singlish and mixed-language requests.
+- file_path must contain the explicitly provided CV file path.
+- destination_path must contain the explicitly provided output Word
+  document path.
+- job_title must contain the target job title.
+- job_description must contain the job description supplied by the user.
+- output_language defaults to auto unless explicitly requested.
+- Never invent CV paths or output paths.
+- Never invent qualifications, skills, experience or achievements.
+- Use only information supported by the CV.
+- Do not confuse this with creating a normal PDF document.
+
+Do not mistake the user's command language for
+the requested document content language.
 """
 
 
@@ -49,16 +132,41 @@ def detect_document_command(user_message: str) -> dict:
     prompt = f"""
 Analyze this user message and identify the document command.
 
+Extract all relevant information into the JSON fields.
+
+For a cover letter:
+- intent must be create_cover_letter.
+- file_path is the CV source path.
+- destination_path is the output Word document path.
+- job_title is the target job title.
+- job_description is the supplied job description.
+- Do not invent missing information.
+
 User message: {user_message}
 
 Return only valid JSON.
 """
+
+    default_result = {
+        "intent": "none",
+        "file_path": "",
+        "destination_path": "",
+        "document_title": "",
+        "paragraphs": [],
+        "detail": "normal",
+        "output_language": "auto",
+        "job_title": "",
+        "job_description": ""
+    }
 
     try:
         response = generate_auxiliary_reply(
             prompt,
             DOCUMENT_COMMAND_SYSTEM
         )
+
+        if not response:
+            return default_result
 
         cleaned_response = response.strip()
 
@@ -69,29 +177,118 @@ Return only valid JSON.
 
         result = json.loads(cleaned_response)
 
+        if not isinstance(result, dict):
+            return default_result
+
+        message_lower = user_message.lower()
+
+                # ----------------------------------------------
+        # Cover letter intent correction
+        # ----------------------------------------------
+        cover_letter_keywords = [
+            "cover letter",
+            "coverletter",
+            "cover_letter",
+            "cover letter ekak",
+            "professional cover letter",
+            "cover letter ekak hadanna",
+            "cover letter ekak liyanna",
+            "cover letter ekak denna",
+            "cover letter ekak create karanna",
+            "cover letter ekak generate karanna",
+            "cover letter ekak hadala denna",
+            "cover letter එකක්",
+            "ආවරණ ලිපියක්"
+        ]
+
+        is_cover_letter = any(
+            keyword in message_lower
+            for keyword in cover_letter_keywords
+        )
+
+        if is_cover_letter:
+            result["intent"] = "create_cover_letter"
+
+            import re
+
+            title_match = re.search(
+                r"job title is\s+(.+?)(?=\s+job description:|$)",
+                user_message,
+                re.IGNORECASE
+            )
+
+            if title_match:
+                result["job_title"] = title_match.group(1).strip().rstrip(".")
+
+            description_match = re.search(
+                r"job description:\s*(.+?)(?=\s+save the word document at|$)",
+                user_message,
+                re.IGNORECASE | re.DOTALL
+            )
+
+            if description_match:
+                result["job_description"] = (
+                    description_match.group(1).strip().rstrip(".")
+                )
+        # ----------------------------------------------
+        # Summary intent correction
+        # ----------------------------------------------
+        summary_keywords = [
+            "summarize",
+            "summarise",
+            "summary",
+            "give me a summary",
+            "make a summary",
+            "summarize this document",
+            "summarize the document",
+            "summarize the pdf",
+            "document eka summarize",
+            "pdf eka summarize",
+            "summary ekak denna",
+            "summary ekak hadanna",
+            "summary ekak karanna",
+            "summary ekak liyanna",
+            "summary ekak danna",
+            "සාරාංශයක්",
+            "සාරාංශයක් දෙන්න",
+            "සාරාංශයක් හදන්න"
+        ]
+
+        if (
+            not is_cover_letter
+            and any(
+                keyword in message_lower
+                for keyword in summary_keywords
+            )
+        ):
+            result["intent"] = "summarize_document"
+
+        # ----------------------------------------------
+        # Normalize returned fields
+        # ----------------------------------------------
         return {
             "intent": result.get("intent", "none"),
             "file_path": result.get("file_path", ""),
+            "destination_path": result.get("destination_path", ""),
+            "document_title": result.get("document_title", ""),
+            "paragraphs": result.get("paragraphs", []),
             "detail": result.get("detail", "normal"),
-            "output_language": result.get(
-                "output_language", "auto"
-            )
+            "output_language": result.get("output_language", "auto"),
+            "job_title": result.get("job_title", ""),
+            "job_description": result.get("job_description", "")
         }
 
     except Exception:
-        return {
-            "intent": "none",
-            "file_path": "",
-            "detail": "normal",
-            "output_language": "auto"
-        }
+        return default_result
 
 
 def handle_document_command(user_message: str) -> dict:
+
     command = detect_document_command(user_message)
 
     intent = command["intent"]
     file_path = command["file_path"]
+    destination_path = command["destination_path"]
 
     if intent == "none":
         return {
@@ -100,33 +297,288 @@ def handle_document_command(user_message: str) -> dict:
             "message": "No document command detected."
         }
 
-    if not file_path:
+    # --------------------------------------------------
+    # Create a new PDF document
+    # --------------------------------------------------
+    if intent == "create_pdf_document":
+
+        document_title = command["document_title"]
+        paragraphs = command["paragraphs"]
+
+        if not destination_path:
+            return {
+                "status": "path_required",
+                "intent": intent,
+                "message": "Please specify where to save the PDF document."
+            }
+
+        if not document_title:
+            return {
+                "status": "title_required",
+                "intent": intent,
+                "message": "Please specify the PDF document title."
+            }
+
+        if not isinstance(paragraphs, list) or not paragraphs:
+            return {
+                "status": "content_required",
+                "intent": intent,
+                "message": "Please provide the content for the PDF document."
+            }
+
+        result = create_pdf_document(
+            file_path=destination_path,
+            title=document_title,
+            paragraphs=paragraphs
+        )
+
         return {
-            "status": "path_required",
+            "status": result.get("status", "error"),
             "intent": intent,
-            "message": "Please specify the document or select a file."
+            "result": result
         }
 
-    document_result = read_document(file_path)
+    # --------------------------------------------------
+    # Convert Word to PDF
+    # --------------------------------------------------
+    if intent == "convert_word_to_pdf":
 
-    if document_result.get("status") != "success":
+        if not file_path:
+            return {
+                "status": "path_required",
+                "intent": intent,
+                "message": "Please specify the source Word document path."
+            }
+
+        result = convert_word_to_pdf(
+            word_file_path=file_path,
+            pdf_file_path=destination_path
+        )
+
         return {
-            "status": "error",
+            "status": result.get("status", "error"),
             "intent": intent,
-            "result": document_result
+            "result": result
         }
 
-    if intent == "read_document":
+    # --------------------------------------------------
+    # Convert PDF to Word
+    # --------------------------------------------------
+    if intent == "convert_pdf_to_word":
+
+        if not file_path:
+            return {
+                "status": "path_required",
+                "intent": intent,
+                "message": "Please specify the source PDF document path."
+            }
+
+        result = convert_pdf_to_word(
+            pdf_file_path=file_path,
+            word_file_path=destination_path
+        )
+
+        return {
+            "status": result.get("status", "error"),
+            "intent": intent,
+            "result": result
+        }
+
+    # --------------------------------------------------
+    # Create a professional Cover Letter
+    # --------------------------------------------------
+    if intent == "create_cover_letter":
+
+        job_title = command["job_title"]
+        job_description = command["job_description"]
+        output_language = command["output_language"]
+
+        if not file_path:
+            return {
+                "status": "path_required",
+                "intent": intent,
+                "message": "Please provide the path to your CV."
+            }
+
+        if not destination_path:
+            return {
+                "status": "path_required",
+                "intent": intent,
+                "message": "Please specify where to save the cover letter Word document."
+            }
+
+        if not job_title:
+            return {
+                "status": "job_title_required",
+                "intent": intent,
+                "message": "Please provide the target job title."
+            }
+
+        if not job_description:
+            return {
+                "status": "job_description_required",
+                "intent": intent,
+                "message": "Please provide the job description."
+            }
+
+        # Read the applicant's CV.
+        cv_result = read_document(file_path)
+
+        if cv_result.get("status") != "success":
+            return {
+                "status": cv_result.get("status", "error"),
+                "intent": intent,
+                "message": "Unable to read the supplied CV.",
+                "result": cv_result
+            }
+
+        cv_text = cv_result.get("text", "")
+
+        if not cv_text or not cv_text.strip():
+            return {
+                "status": "error",
+                "intent": intent,
+                "message": "The supplied CV does not contain readable text."
+            }
+
+        # Generate the cover letter using ARIA's LLM.
+        generated_result = generate_document_content(
+            document_type="cover_letter",
+            source_text=cv_text,
+            job_title=job_title,
+            job_description=job_description,
+            language=output_language
+        )
+
+        if generated_result.get("status") != "success":
+            return {
+                "status": generated_result.get("status", "error"),
+                "intent": intent,
+                "message": "Cover letter generation failed.",
+                "result": generated_result
+            }
+
+        # Save the generated cover letter as a Word document.
+        word_result = create_cover_letter_word(
+            file_path=destination_path,
+            job_title=job_title,
+            generated_result=generated_result
+        )
+
+        return {
+            "status": word_result.get("status", "error"),
+            "intent": intent,
+            "result": word_result
+        }
+
+
+    # --------------------------------------------------
+    # Translate an existing document and read aloud
+    # --------------------------------------------------
+    if intent == "translate_and_read_document":
+
+        if not file_path:
+            return {
+                "status": "path_required",
+                "intent": intent,
+                "message": "Please specify the document to translate."
+            }
+
+        # Read the source PDF or DOCX.
+        document_result = read_document(file_path)
+
+        if document_result.get("status") != "success":
+            return {
+                "status": document_result.get("status", "error"),
+                "intent": intent,
+                "message": "Unable to read the source document.",
+                "result": document_result
+            }
+
+        source_text = document_result.get("text", "")
+
+        if not source_text.strip():
+            return {
+                "status": "error",
+                "intent": intent,
+                "message": "The source document contains no readable text."
+            }
+
+        # Translate the document into Sinhala.
+        translation_result = translate_document_text(source_text)
+
+        if translation_result.get("status") != "success":
+            return {
+                "status": translation_result.get("status", "error"),
+                "intent": intent,
+                "message": "Document translation failed.",
+                "result": translation_result
+            }
+
+        translated_text = translation_result.get("translated_text", "")
+
+        if not translated_text.strip():
+            return {
+                "status": "error",
+                "intent": intent,
+                "message": "Translation returned empty text."
+            }
+
+        # Generate Sinhala speech using ARIA's existing TTS.
+        try:
+            audio_path = text_to_speech(
+                text=translated_text,
+                voice="female"
+            )
+        except Exception as e:
+            return {
+                "status": "error",
+                "intent": intent,
+                "message": "Sinhala translation succeeded, but speech generation failed.",
+                "details": str(e),
+                "translated_text": translated_text
+            }
+
         return {
             "status": "success",
             "intent": intent,
-            "file_name": document_result["file_name"],
-            "text": document_result["text"]
+            "file_name": document_result.get("file_name"),
+            "translated_text": translated_text,
+            "audio_path": audio_path,
+            "audio_format": "wav"
         }
 
-    if intent == "summarize_document":
+
+    # --------------------------------------------------
+    # Read or summarize an existing document
+    # --------------------------------------------------
+    if intent in ("read_document", "summarize_document"):
+
+        if not file_path:
+            return {
+                "status": "path_required",
+                "intent": intent,
+                "message": "Please specify the document or select a file."
+            }
+
+        document_result = read_document(file_path)
+
+        if document_result.get("status") != "success":
+            return {
+                "status": document_result.get("status", "error"),
+                "intent": intent,
+                "result": document_result
+            }
+
+        if intent == "read_document":
+            return {
+                "status": "success",
+                "intent": intent,
+                "result": document_result
+            }
+
         summary_result = summarize_document(
-            document_result["text"],
+            document_result.get("text", ""),
             language=command["output_language"],
             detail=command["detail"]
         )
@@ -134,12 +586,11 @@ def handle_document_command(user_message: str) -> dict:
         return {
             "status": summary_result.get("status", "error"),
             "intent": intent,
-            "file_name": document_result["file_name"],
             "result": summary_result
         }
 
     return {
         "status": "ignored",
-        "intent": "none",
+        "intent": intent,
         "message": "Unsupported document command."
     }

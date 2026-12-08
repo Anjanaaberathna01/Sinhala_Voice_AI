@@ -5,7 +5,6 @@ from docx import Document
 
 from backend.services.file_security_service import validate_path
 
-
 def create_word_document(
     file_path: str,
     title: str,
@@ -101,3 +100,4 @@ def create_word_document(
             "message": "Unable to create Word document.",
             "details": str(e)
         }
+

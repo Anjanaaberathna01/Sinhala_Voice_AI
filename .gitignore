@@ -21,3 +21,4 @@ data/
 *.pth
 *.assistant.db
 test_music/
+temp_audio/
