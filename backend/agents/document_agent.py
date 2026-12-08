@@ -10,7 +10,7 @@ from backend.documents.document_reader import read_document
 from backend.documents.document_summary import summarize_document
 from backend.documents.word_to_pdf import convert_word_to_pdf
 from backend.documents.pdf_to_word import convert_pdf_to_word
-
+from backend.documents.document_writer import create_word_document
 from backend.documents.document_generation import (
     generate_document_content,
     create_cover_letter_word
@@ -33,6 +33,8 @@ Supported intents:
 - convert_word_to_pdf
 - convert_pdf_to_word
 - create_cover_letter
+- translate_and_read_document
+- translate_and_create_document
 - none
 
 Return ONLY valid JSON.
@@ -122,6 +124,47 @@ Cover Letter:
 - Never invent qualifications, skills, experience or achievements.
 - Use only information supported by the CV.
 - Do not confuse this with creating a normal PDF document.
+
+Translation:
+- translate_and_read_document:
+  Translate an existing English PDF or DOCX document into Sinhala
+  and read the translated content aloud using ARIA's Sinhala TTS.
+
+- translate_and_create_document:
+  Translate an existing English PDF or DOCX document into Sinhala
+  and create a new Word DOCX document containing the translation.
+
+Understand English, Sinhala, Singlish and mixed-language requests.
+
+Examples for translate_and_read_document:
+- "Translate my document and read it aloud"
+- "Translate this PDF into Sinhala and speak it"
+- "Translate karala kiyawanna"
+- "Document eka Sinhala walata harawala kiyawanna"
+- "සිංහලට පරිවර්තනය කරලා කියවන්න"
+- "පරිවර්තනය කරලා මට ඇහෙන්න කියන්න"
+
+Examples for translate_and_create_document:
+- "Translate document to Sinhala and create Word file"
+- "Translate this PDF and save it as a Word document"
+- "Translate karala Word document ekak hadanna"
+- "Document eka Sinhala walata harawala Word ekak hadanna"
+- "සිංහලට පරිවර්තනය කරලා Word document එකක් හදන්න"
+- "පරිවර්තනය කරලා Word file එකක් හදලා දෙන්න"
+
+Translation rules:
+- file_path must contain the explicitly provided source PDF or DOCX path.
+- destination_path must contain the explicitly provided output DOCX path
+  for translate_and_create_document.
+- destination_path must be empty for translate_and_read_document
+  unless the user explicitly requests another supported output.
+- Never invent source or destination paths.
+- Never overwrite or modify the original document.
+- Translation output language must be Sinhala.
+- Do not summarize instead of translating.
+- Translate the complete readable document content.
+- Do not confuse translation with document summarization.
+- Do not confuse translate-and-read with translate-and-create.
 
 Do not mistake the user's command language for
 the requested document content language.
@@ -230,6 +273,61 @@ Return only valid JSON.
                 result["job_description"] = (
                     description_match.group(1).strip().rstrip(".")
                 )
+
+                # ----------------------------------------------
+        # Document translation intent correction
+        # ----------------------------------------------
+
+        translate_read_keywords = [
+            "translate and read",
+            "translate and speak",
+            "translate document and read",
+            "translate document and speak",
+            "translate my document and read",
+            "translate my document and read it aloud",
+            "translate my document and speak",
+            "translate my document and speak aloud",
+            "translate karala kiyawanna",
+            "translate karala kiyanna",
+            "sinhala walata harawala kiyawanna",
+            "read it aloud in sinhala",
+            "read the translation aloud",
+            "සිංහලට පරිවර්තනය කරලා කියවන්න",
+            "සිංහලට හරවලා කියවන්න",
+            "පරිවර්තනය කරලා කියවන්න"
+        ]
+
+        translate_create_keywords = [
+            "translate and create",
+            "translate and save",
+            "translate document to sinhala and create",
+            "translate document to sinhala and save",
+            "translate karala document ekak hadanna",
+            "translate karala word ekak hadanna",
+            "sinhala translation document ekak hadanna",
+            "sinhala word document ekak hadanna",
+            "සිංහලට පරිවර්තනය කරලා document එකක් හදන්න",
+            "සිංහලට පරිවර්තනය කරලා word එකක් හදන්න",
+            "පරිවර්තනය කරලා word document එකක් හදන්න"
+        ]
+
+        is_translate_read = any(
+            keyword in message_lower
+            for keyword in translate_read_keywords
+        )
+
+        is_translate_create = any(
+            keyword in message_lower
+            for keyword in translate_create_keywords
+        )
+
+        if not is_cover_letter:
+            if is_translate_read:
+                result["intent"] = "translate_and_read_document"
+
+            elif is_translate_create:
+                result["intent"] = "translate_and_create_document"
+        
         # ----------------------------------------------
         # Summary intent correction
         # ----------------------------------------------
@@ -548,6 +646,86 @@ def handle_document_command(user_message: str) -> dict:
             "audio_format": "wav"
         }
 
+        # --------------------------------------------------
+    # Translate an existing document and create Word file
+    # --------------------------------------------------
+    if intent == "translate_and_create_document":
+
+        if not file_path:
+            return {
+                "status": "path_required",
+                "intent": intent,
+                "message": "Please specify the source document."
+            }
+
+        if not destination_path:
+            return {
+                "status": "path_required",
+                "intent": intent,
+                "message": "Please specify where to save the Sinhala Word document."
+            }
+
+        # Read the original PDF or DOCX.
+        document_result = read_document(file_path)
+
+        if document_result.get("status") != "success":
+            return {
+                "status": document_result.get("status", "error"),
+                "intent": intent,
+                "message": "Unable to read the source document.",
+                "result": document_result
+            }
+
+        source_text = document_result.get("text", "")
+
+        if not source_text or not source_text.strip():
+            return {
+                "status": "error",
+                "intent": intent,
+                "message": "The source document contains no readable text."
+            }
+
+        # Translate the document into Sinhala.
+        translation_result = translate_document_text(source_text)
+
+        if translation_result.get("status") != "success":
+            return {
+                "status": translation_result.get("status", "error"),
+                "intent": intent,
+                "message": "Document translation failed.",
+                "result": translation_result
+            }
+
+        translated_text = translation_result.get("translated_text", "")
+
+        if not translated_text or not translated_text.strip():
+            return {
+                "status": "error",
+                "intent": intent,
+                "message": "Translation returned empty text."
+            }
+
+        # Split translated content into Word paragraphs.
+        paragraphs = [
+            paragraph.strip()
+            for paragraph in translated_text.split("\n\n")
+            if paragraph.strip()
+        ]
+
+        # Create a new Word document.
+        word_result = create_word_document(
+            file_path=destination_path,
+            title=f"Sinhala Translation - {document_result.get('file_name', 'Document')}",
+            paragraphs=paragraphs
+        )
+
+        return {
+            "status": word_result.get("status", "error"),
+            "intent": intent,
+            "source_file": document_result.get("file_name"),
+            "translated_paragraphs": len(paragraphs),
+            "result": word_result
+        }
 
     # --------------------------------------------------
     # Read or summarize an existing document
