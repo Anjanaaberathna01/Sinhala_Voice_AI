@@ -12,11 +12,17 @@ def capture_screenshot(save_path: str) -> dict:
         # Validate the destination path
         validation = validate_path(save_path)
 
-        if not validation:
+        if (
+            validation.get("status") != "success"
+            or not validation.get("authorized")
+        ):
             return {
                 "status": "error",
                 "message": "Screenshot destination is not authorized."
             }
+
+        # Use the validated path
+        save_path = validation["path"]
 
         # Ensure the destination has PNG extension
         if not save_path.lower().endswith(".png"):

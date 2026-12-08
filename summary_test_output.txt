@@ -1,0 +1,9 @@
+
+SINHALA
+{'status': 'success', 'summary': 'කෘත්\u200dරිම බුද්ධිය (Artificial Intelligence) ව්\u200dයාපාරවලට කාර්යයන් ස්වයංක්\u200dරීය කිරීමට උපකාරී වේ. එය දත්ත විශ්ලේෂණය කරමින් පාරිභෝගික සේවාවන් වැඩිදියුණු කළ හැකිය.', 'language': 'sinhala', 'detail': 'normal'}
+
+ENGLISH
+{'status': 'success', 'summary': 'Artificial Intelligence assists businesses by automating tasks and improving customer services through data analysis.', 'language': 'english', 'detail': 'normal'}
+
+SINGLISH
+{'status': 'success', 'summary': 'AI helps businesses automate tasks, and it can also analyze data and improve customer services.', 'language': 'singlish', 'detail': 'normal'}

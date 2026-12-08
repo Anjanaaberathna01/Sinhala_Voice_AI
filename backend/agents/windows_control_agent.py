@@ -1,10 +1,11 @@
 
 import json
-
+from datetime import datetime
 from backend.llm_service import generate_auxiliary_reply
 from backend.services.cpu_service import get_cpu_info
 from backend.services.ram_service import get_ram_info
 from backend.services.disk_service import get_disk_info
+from backend.services.screenshot_service import capture_screenshot
 from backend.services.system_info_service import get_system_info
 from backend.services.volume_service import (
     get_volume,
@@ -111,7 +112,8 @@ Identify these intents:
 26. get_ram_info
 27. get_disk_info
 28. get_system_info
-29. none
+29. capture_screenshot
+30. none
 
 Rules:
 - If user asks current volume, use get_volume.
@@ -187,6 +189,9 @@ Rules:
 
 - Understand these requests in Sinhala, Singlish,
   English, and mixed Sinhala-English.
+- If the user asks to take a screenshot,
+  capture the screen, or save a screenshot,
+  use capture_screenshot.
 
 Return ONLY valid JSON.
 
@@ -256,6 +261,7 @@ def detect_windows_control_command(user_message: str) -> dict:
             "get_cpu_info",
             "get_disk_info",
             "get_system_info",
+            "capture_screenshot",
             "none"
         }
 
@@ -453,6 +459,16 @@ def handle_windows_control_command(user_message: str) -> dict:
 
         elif intent == "get_system_info":
             result = get_system_info()
+
+        elif intent == "capture_screenshot":
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+
+            save_path = (
+                rf"E:\Sinhala_Voice_AI\temp_audio"
+                rf"\ARIA_Screenshot_{timestamp}.png"
+            )
+
+            result = capture_screenshot(save_path)
 
         else:
             return {

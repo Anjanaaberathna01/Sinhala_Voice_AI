@@ -87,6 +87,17 @@ def set_bluetooth_state(target_state):
                     "message": "Bluetooth radio not found."
                 }
 
+            if target_state not in {RadioState.ON, RadioState.OFF}:
+                return {
+                    "status": "error",
+                    "message": "Invalid Bluetooth target state."
+                }
+            if target_state not in {RadioState.ON, RadioState.OFF}:
+                return {
+                    "status": "error",
+                    "message": "Invalid Bluetooth target state."
+                }
+
             result = await radio.set_state_async(target_state)
 
             if result.name != "ALLOWED":
@@ -96,21 +107,31 @@ def set_bluetooth_state(target_state):
                     "access_status": result.name
                 }
 
+            actual_state = radio.state
+
+            if actual_state != target_state:
+                return {
+                    "status": "error",
+                    "message": "Bluetooth state change could not be verified.",
+                    "actual_status": actual_state.name
+                }
+
             return {
                 "status": "success",
                 "bluetooth_status": (
-                    "ON" if target_state == RadioState.ON else "OFF"
-                )
+                    "ON" if actual_state == RadioState.ON else "OFF"
+                ),
+                "verified": True
             }
-
+        
         return run_async(change_state())
 
     except Exception as e:
-        return {
-            "status": "error",
-            "message": "Bluetooth control failed.",
-            "details": str(e)
-        }
+                    return {
+                        "status": "error",
+                        "message": "Bluetooth control failed.",
+                        "details": str(e)
+                    }
 
 
 def turn_bluetooth_on():
