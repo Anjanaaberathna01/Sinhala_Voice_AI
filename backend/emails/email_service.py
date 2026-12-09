@@ -247,3 +247,92 @@ def create_email_draft(to, subject, body, cc=None):
         "to": to.strip(),
         "subject": subject.strip()
     }
+
+def create_reply_draft(message_id, reply_body):
+    """
+    Create a reply draft inside the original Gmail thread.
+    Does NOT send the reply.
+    """
+
+    if not isinstance(message_id, str) or not message_id.strip():
+        raise ValueError("Message ID cannot be empty")
+
+    if not isinstance(reply_body, str) or not reply_body.strip():
+        raise ValueError("Reply body cannot be empty")
+
+    service = get_gmail_service()
+
+    original = service.users().messages().get(
+        userId="me",
+        id=message_id,
+        format="full"
+    ).execute()
+
+    payload = original.get("payload", {})
+    headers = payload.get("headers", [])
+
+    header_map = {
+        header["name"].lower(): header["value"]
+        for header in headers
+    }
+
+    # Prefer Reply-To; otherwise use the original sender.
+    original_sender = (
+        header_map.get("reply-to")
+        or header_map.get("from", "")
+    )
+
+    recipient = parseaddr(original_sender)[1]
+
+    if not recipient:
+        raise ValueError("Could not identify the original sender's email address")
+
+    original_subject = header_map.get("subject", "(No Subject)")
+
+    if original_subject.lower().startswith("re:"):
+        reply_subject = original_subject
+    else:
+        reply_subject = f"Re: {original_subject}"
+
+    original_message_id = header_map.get("message-id")
+
+    if not original_message_id:
+        raise ValueError("Original email does not contain a Message-ID header")
+
+    references = header_map.get("references", "").strip()
+
+    if original_message_id not in references:
+        references = f"{references} {original_message_id}".strip()
+
+    message = EmailMessage()
+
+    message["To"] = recipient
+    message["Subject"] = reply_subject
+    message["In-Reply-To"] = original_message_id
+    message["References"] = references
+
+    message.set_content(reply_body)
+
+    encoded_message = base64.urlsafe_b64encode(
+        message.as_bytes()
+    ).decode("utf-8")
+
+    draft = service.users().drafts().create(
+        userId="me",
+        body={
+            "message": {
+                "threadId": original.get("threadId"),
+                "raw": encoded_message
+            }
+        }
+    ).execute()
+
+    return {
+        "status": "success",
+        "message": "Reply draft created successfully.",
+        "draft_id": draft.get("id"),
+        "message_id": draft.get("message", {}).get("id"),
+        "thread_id": draft.get("message", {}).get("threadId"),
+        "to": recipient,
+        "subject": reply_subject
+    }
