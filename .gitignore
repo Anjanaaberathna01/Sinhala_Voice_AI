@@ -22,3 +22,4 @@ data/
 *.assistant.db
 test_music/
 temp_audio/
+secrets/
