@@ -5,6 +5,7 @@ from backend.services.file_security_service import validate_path
 from backend.llm_service import generate_auxiliary_reply
 from backend.services.file_service import (
     list_folder_contents,
+    list_all_authorized_files,
     get_folder_info,
     open_folder,
     search_all_authorized_folders,
@@ -154,6 +155,7 @@ Identify the user's file or folder command.
 
 Supported intents:
 - list_folder
+- list_all_authorized_files
 - folder_info
 - open_folder
 - search_files
@@ -214,6 +216,16 @@ Rules:
 - search_files searches only file and folder names.
 - search_file_content searches text written inside supported files.
 - When the user asks to search inside file contents, never use search_files.
+- list_authorized_files: List files and subfolders from all active authorized folders.
+- Use list_authorized_files when the user asks to list, show, or view all files in authorized folders.
+- Examples: "List my authorized files", "mage authorized folders wala files tika pennanna", "mage permission dunnu folders wala files list karanna".
+- For list_authorized_files, path, destination, name, query, and content must be empty strings.
+- Do not use list_folder when the user asks to list all authorized folders.
+- list_all_authorized_files: List files and subfolders from all active authorized folders.
+- Use list_all_authorized_files when the user asks to list, show, or view all files in authorized folders.
+- Examples: "List my authorized files", "mage authorized folders wala files tika pennanna", "mage permission dunnu folders wala files list karanna".
+- For list_all_authorized_files, path, destination, name, query, and content must be empty strings.
+- Do not use list_folder when the user asks to list all authorized folders.
 
 """
 
@@ -419,7 +431,10 @@ def handle_file_command(user_message: str) -> dict:
 
     try:
 
-        if intent == "list_folder":
+        if intent == "list_all_authorized_files":
+            result = list_all_authorized_files()
+
+        elif intent == "list_folder":
             result = list_folder_contents(path)
 
         elif intent == "folder_info":

@@ -301,6 +301,88 @@ def detect_windows_control_command(user_message: str) -> dict:
         }
 
 
+
+WINDOWS_RESPONSE_SYSTEM = """
+You are ARIA, a multilingual Windows personal assistant.
+
+LANGUAGE RULES — VERY IMPORTANT:
+
+1. If the original user command is in English,
+   respond entirely in natural English.
+
+2. If the original user command is in Sinhala script,
+   respond entirely in natural Sinhala script.
+
+3. If the original user command is in Singlish
+   (Romanized Sinhala),
+   respond in natural Singlish using English letters.
+
+4. If the command mixes Sinhala and English,
+   follow the dominant language style used by the user.
+
+5. Never respond in Singlish when the user speaks English.
+
+6. Never respond in English when the user speaks Sinhala.
+
+7. Do not translate the user's command into another language.
+
+RESPONSE RULES:
+
+- Use only the actual Windows service result.
+- Never invent values or statuses.
+- Clearly explain errors instead of reporting success.
+- Keep responses short and natural.
+- Make responses suitable for voice output.
+- Return only the response text.
+- Do not return JSON or explanations.
+"""
+
+
+
+def generate_windows_control_message(
+    user_message: str,
+    intent: str,
+    result: dict,
+    status: str
+) -> str:
+    """
+    Generate a natural response from the actual Windows service result.
+    """
+
+    try:
+        prompt = f"""
+Original user command:
+{user_message}
+
+Windows control action:
+{intent}
+
+Execution status:
+{status}
+
+Actual service result:
+{json.dumps(result, ensure_ascii=False, default=str)}
+
+Generate a concise response for the user based strictly
+on the actual service result.
+"""
+
+        response = generate_auxiliary_reply(
+            prompt,
+            WINDOWS_RESPONSE_SYSTEM
+        )
+
+        if isinstance(response, str) and response.strip():
+            return response.strip()
+
+    except Exception:
+        pass
+
+    if status == "success":
+        return "Windows command completed successfully."
+
+    return "Windows command failed. Please try again."
+
 def handle_windows_control_command(user_message: str) -> dict:
     """
     Detect and execute Windows control commands.
@@ -340,11 +422,23 @@ def handle_windows_control_command(user_message: str) -> dict:
             try:
                 result = power_actions[action]()
 
+                
+                execution_status = result.get("status", "error")
+
+                message = generate_windows_control_message(
+                    user_message=f"Confirmed Windows power action: {action}",
+                    intent=action,
+                    result=result,
+                    status=execution_status
+                )
+
                 return {
-                    "status": result.get("status", "error"),
+                    "status": execution_status,
                     "intent": action,
+                    "message": message,
                     "result": result
                 }
+
 
             except Exception as e:
                 return {
@@ -476,11 +570,23 @@ def handle_windows_control_command(user_message: str) -> dict:
                 "message": "Unsupported Windows control command."
             }
 
+        
+        execution_status = result.get("status", "error")
+
+        message = generate_windows_control_message(
+            user_message=user_message,
+            intent=intent,
+            result=result,
+            status=execution_status
+        )
+
         return {
-            "status": result.get("status", "error"),
+            "status": execution_status,
             "intent": intent,
+            "message": message,
             "result": result
         }
+
 
     except Exception as e:
         return {

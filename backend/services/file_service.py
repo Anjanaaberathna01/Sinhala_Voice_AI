@@ -72,6 +72,63 @@ def list_folder_contents(folder_path: str) -> dict:
         }
 
 
+def list_all_authorized_files() -> dict:
+    """
+    List files and subfolders from all active
+    authorized folders.
+    """
+
+    try:
+        authorized = get_authorized_folders()
+
+        if authorized["status"] != "success":
+            return authorized
+
+        folders = authorized["folders"]
+
+        if not folders:
+            return {
+                "status": "success",
+                "total_authorized_folders": 0,
+                "total_files": 0,
+                "total_subfolders": 0,
+                "results": [],
+                "message": "No authorized folders available."
+            }
+
+        all_results = []
+        total_files = 0
+        total_subfolders = 0
+
+        for folder in folders:
+            folder_path = folder["folder_path"]
+
+            result = list_folder_contents(folder_path)
+
+            if result["status"] != "success":
+                continue
+
+            total_files += result["total_files"]
+            total_subfolders += result["total_folders"]
+
+            all_results.append(result)
+
+        return {
+            "status": "success",
+            "total_authorized_folders": len(folders),
+            "total_files": total_files,
+            "total_subfolders": total_subfolders,
+            "results": all_results
+        }
+
+    except (OSError, ValueError, RuntimeError, KeyError) as e:
+        return {
+            "status": "error",
+            "message": "Unable to list authorized files.",
+            "details": str(e)
+        }
+
+
 def get_folder_info(folder_path: str) -> dict:
     """Get basic information about a folder."""
 

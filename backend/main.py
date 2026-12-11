@@ -31,6 +31,13 @@ from backend.database.database import (
     update_task,
     delete_task
 )
+from backend.services.file_service import (
+    list_all_authorized_files,
+    list_folder_contents,
+    search_all_authorized_folders,
+    open_file,
+    open_folder
+)
 from backend.orchestrator.agent_orchestrator import orchestrator
 from backend.memory_service import (
     extract_memories
@@ -109,6 +116,17 @@ class ChatRequest(BaseModel):
     voice: str = "female"
     private: bool = False
 
+class FileBrowseRequest(BaseModel):
+    folder_path: str
+
+
+class FileSearchRequest(BaseModel):
+    query: str
+
+
+class FileOpenRequest(BaseModel):
+    path: str
+    item_type: str
 
 class TaskRequest(BaseModel):
     title: str
@@ -161,9 +179,11 @@ def get_agent_response(agent_result: dict) -> str:
         file_path = nested_result.get("file_path")
         if file_path:
             return f"Your file has been created successfully: {file_path}"
-
+        
     if agent_result.get("url"):
         return f"Your request is ready. URL: {agent_result['url']}"
+    if agent_result.get("intent") == "list_all_authorized_files":
+        return "Your authorized folders and files are ready to view."
 
     if agent_result.get("status") == "success":
         return "Your request has been completed successfully."
@@ -206,6 +226,53 @@ async def voices():
                 "voice_name": "Roshan SinhalaVITS",
             },
         ],
+    }
+
+# ==========================================
+# FILE MANAGEMENT ENDPOINTS
+# ==========================================
+
+@app.get("/files/authorized")
+async def get_authorized_files():
+    return await run_in_threadpool(
+        list_all_authorized_files
+    )
+
+
+@app.post("/files/browse")
+async def browse_authorized_folder(request: FileBrowseRequest):
+    return await run_in_threadpool(
+        list_folder_contents,
+        request.folder_path
+    )
+
+
+@app.post("/files/search")
+async def search_authorized_files(request: FileSearchRequest):
+    return await run_in_threadpool(
+        search_all_authorized_folders,
+        request.query
+    )
+
+
+@app.post("/files/open")
+async def open_authorized_item(request: FileOpenRequest):
+
+    if request.item_type == "file":
+        return await run_in_threadpool(
+            open_file,
+            request.path
+        )
+
+    elif request.item_type == "folder":
+        return await run_in_threadpool(
+            open_folder,
+            request.path
+        )
+
+    return {
+        "status": "error",
+        "message": "Invalid item type. Use 'file' or 'folder'."
     }
 
 
@@ -647,6 +714,15 @@ async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
             "user_message": user_message,
 
             "ai_response": ai_response,
+
+            "file_data": (
+                agent_result.get("result")
+                if (
+                    isinstance(agent_result, dict)
+                    and agent_result.get("intent") == "list_all_authorized_files"
+                )
+                else None
+            ),
 
             "voice": voice,
 
