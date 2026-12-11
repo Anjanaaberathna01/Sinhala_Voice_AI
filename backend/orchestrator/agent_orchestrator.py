@@ -6,6 +6,7 @@ from backend.agents.file_agent import handle_file_command
 from backend.agents.browser_agent import handle_browser_command
 from backend.agents.windows_control_agent import handle_windows_control_command
 from backend.agents.document_agent import handle_document_command
+from backend.emails.email_composer import generate_email_content
 
 class AgentOrchestrator:
     """
@@ -21,7 +22,8 @@ class AgentOrchestrator:
             "file": handle_file_command,
             "windows_control": handle_windows_control_command,
             "document": handle_document_command,
-            "browser": handle_browser_command
+            "browser": handle_browser_command,
+            "email": generate_email_content
         }
 
     def register_agent(self, agent_name: str, agent_handler):
