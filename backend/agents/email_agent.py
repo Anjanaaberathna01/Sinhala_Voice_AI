@@ -235,13 +235,33 @@ def detect_email_command(user_message: str) -> dict:
 
     # Forward an existing email.
     forward_patterns = [
+         # English
         r"\bforward\b",
+
+        # Singlish
         r"forward karanna",
         r"forward ekak yawanna",
         r"email eka forward karanna",
         r"mail eka forward karanna",
-        r"email ekak forward karanna"
+        r"email ekak forward karanna",
+        r"mail eka thawath kenekuta yawanna",
+        r"email eka thawath kenekuta yawanna",
+        r"mail eka wena kenekuta yawanna",
+        r"email eka wena kenekuta yawanna",
+        r"\bmail eka yawanna\b",
+        r"\bemail eka yawanna\b",
+
+        # Sinhala
+        r"මේ\s*email\s*එක\s*forward\s*කරන්න",
+        r"මේ\s*mail\s*එක\s*forward\s*කරන්න",
+        r"මේ\s*mail\s*එක\s*වෙන\s*කෙනෙකුට\s*යවන්න",
+        r"මේ\s*email\s*එක\s*වෙන\s*කෙනෙකුට\s*යවන්න",
+        r"mail\s*එක\s*වෙන\s*කෙනෙකුට\s*යවන්න",
+        r"email\s*එක\s*වෙන\s*කෙනෙකුට\s*යවන්න",
+        r"මේ\s*mail\s*එක\s*යවන්න",
+        r"මේ\s*email\s*එක\s*යවන්න"
     ]
+
 
     if any(re.search(pattern, message) for pattern in forward_patterns):
         return {
