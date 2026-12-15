@@ -5,14 +5,16 @@ import {
   ChevronRight, CircleHelp, Command, FileText, Folder,
   LayoutDashboard, Mail, Menu, Mic, Music2,
   Search, Settings, Shield, Sparkles, Volume2,
-  Video, Monitor, X,  Send, Trash2, UserRound,
+  Video, Monitor, X,  Send, Trash2, UserRound, Play,
 } from 'lucide-react'
+import { sendChatMessage } from './services/api'
 import './App.css'
 
 type ChatMessage = {
   id: number
   role: 'user' | 'assistant'
   text: string
+  audioBase64?: string
 }
 const agents = [
   { name: 'Task Manager', description: 'Manage your daily tasks', icon: CheckCircle2, color: 'violet' },
@@ -50,34 +52,70 @@ function App() {
       text: 'ආයුබෝවන්! මම ARIA. අද මම ඔයාට උදව් කරන්නේ කොහොමද?',
     },
   ])
-    const handleSendMessage = () => {
-    const message = chatInput.trim()
+    
+const handleSendMessage = async () => {
+  const message = chatInput.trim()
 
-    if (!message || isTyping) return
+  if (!message || isTyping) return
 
-    const userMessage: ChatMessage = {
-      id: Date.now(),
-      role: 'user',
-      text: message,
-    }
-
-    setMessages((previous) => [...previous, userMessage])
-    setChatInput('')
-    setIsTyping(true)
-
-    setTimeout(() => {
-      const assistantMessage: ChatMessage = {
-        id: Date.now() + 1,
-        role: 'assistant',
-        text: 'ඔව්! මම ARIA. මේ දැනට Chat UI preview එකක්. Backend connection එක එකතු කළාම ඔයාගේ commands වලට සැබෑ AI responses ලබා දෙන්න පුළුවන්.',
-      }
-
-      setMessages((previous) => [...previous, assistantMessage])
-      setIsTyping(false)
-    }, 1200)
+  const userMessage: ChatMessage = {
+    id: Date.now(),
+    role: 'user',
+    text: message,
   }
 
-  const handleClearChat = () => {
+  setMessages((previous) => [...previous, userMessage])
+  setChatInput('')
+  setIsTyping(true)
+
+  try {
+    const response = await sendChatMessage({
+      message,
+      voice: voice.toLowerCase() as 'male' | 'female',
+      private: false,
+    })
+
+    if (response.status !== 'success') {
+      throw new Error('ARIA response failed')
+    }
+
+    const assistantMessage: ChatMessage = {
+      id: Date.now() + 1,
+      role: 'assistant',
+      text: response.ai_response,
+      audioBase64: response.audio_base64,
+    }
+
+    setMessages((previous) => [...previous, assistantMessage])
+
+  } catch (error) {
+    const errorMessage =
+      error instanceof Error ? error.message : 'Unknown error'
+
+    setMessages((previous) => [
+      ...previous,
+      {
+        id: Date.now() + 1,
+        role: 'assistant',
+        text: `ARIA connection error: ${errorMessage}`,
+      },
+    ])
+  } finally {
+    setIsTyping(false)
+  }
+}
+
+const handlePlayAudio = (audioBase64: string) => {
+  const audio = new Audio(
+    `data:audio/wav;base64,${audioBase64}`
+  )
+
+  audio.play().catch((error) => {
+    console.error('Audio playback failed:', error)
+  })
+}
+
+const handleClearChat = () => {
     setMessages([
       {
         id: Date.now(),
@@ -393,6 +431,16 @@ function App() {
                           <div className="chat-bubble">
                             {message.text}
                           </div>
+                          {!isUser && message.audioBase64 && (
+                          <button
+                            className="chat-audio-button"
+                            onClick={() => handlePlayAudio(message.audioBase64!)}
+                            title="Play ARIA voice"
+                          >
+                            <Play size={16} />
+                            <span>Listen to ARIA</span>
+                          </button>
+                        )}
                         </div>
                       </motion.div>
                     )

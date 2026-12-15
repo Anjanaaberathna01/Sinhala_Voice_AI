@@ -1037,3 +1037,23 @@
     display: none;
   }
 }
+
+.chat-audio-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 14px;
+  border: 1px solid rgba(168, 138, 255, 0.3);
+  border-radius: 20px;
+  background: rgba(139, 92, 246, 0.12);
+  color: #c4aaff;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.chat-audio-button:hover {
+  background: rgba(139, 92, 246, 0.25);
+  border-color: #a88aff;
+}
