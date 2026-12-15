@@ -45,3 +45,104 @@ export async function sendChatMessage(
 
   return response.json()
 }
+
+// ==========================================
+// MEMORY & HISTORY TYPES
+// ==========================================
+
+export type MemoryItem = {
+  id: number
+  memory_key: string
+  memory_value: string
+}
+
+export type ConversationItem = {
+  id: number
+  user_message: string
+  assistant_response: string
+  created_at: string
+}
+
+export type MemoriesResponse = {
+  status: string
+  total: number
+  memories: MemoryItem[]
+}
+
+export type HistoryResponse = {
+  status: string
+  total: number
+  conversations: ConversationItem[]
+}
+
+export type ApiActionResponse = {
+  status: string
+  message: string
+}
+
+// ==========================================
+// GET SAVED MEMORIES
+// ==========================================
+
+export async function getMemories(): Promise<MemoriesResponse> {
+  const response = await fetch(`${API_BASE_URL}/memories`)
+
+  if (!response.ok) {
+    throw new Error('Failed to load memories')
+  }
+
+  return response.json()
+}
+
+// ==========================================
+// DELETE A MEMORY
+// ==========================================
+
+export async function deleteMemory(
+  memoryId: number
+): Promise<ApiActionResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/memories/${memoryId}`,
+    { method: 'DELETE' }
+  )
+
+  if (!response.ok) {
+    throw new Error('Failed to delete memory')
+  }
+
+  return response.json()
+}
+
+// ==========================================
+// GET CONVERSATION HISTORY
+// ==========================================
+
+export async function getHistory(
+  limit: number = 50
+): Promise<HistoryResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/history?limit=${limit}`
+  )
+
+  if (!response.ok) {
+    throw new Error('Failed to load conversation history')
+  }
+
+  return response.json()
+}
+
+// ==========================================
+// CLEAR CONVERSATION HISTORY
+// ==========================================
+
+export async function clearHistory(): Promise<ApiActionResponse> {
+  const response = await fetch(`${API_BASE_URL}/history`, {
+    method: 'DELETE',
+  })
+
+  if (!response.ok) {
+    throw new Error('Failed to clear conversation history')
+  }
+
+  return response.json()
+}

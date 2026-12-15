@@ -1101,3 +1101,303 @@
   font-size: 11px;
   font-weight: 700;
 }
+
+/* ================================
+   MEMORY & PRIVACY PAGE
+================================ */
+
+.privacy-page {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 10px 0 40px;
+  animation: privacyFadeIn 0.4s ease;
+}
+
+@keyframes privacyFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.privacy-heading {
+  margin-bottom: 30px;
+}
+
+.privacy-heading .eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #a78bfa;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+
+.privacy-heading h1 {
+  margin: 12px 0;
+  color: #f5f3ff;
+  font-size: clamp(28px, 4vw, 40px);
+  font-weight: 800;
+  letter-spacing: -1.5px;
+}
+
+.privacy-heading h1 span {
+  color: #a78bfa;
+}
+
+.privacy-heading > p {
+  color: #9994ad;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* Sections */
+
+.privacy-section {
+  margin-bottom: 25px;
+  padding: 24px;
+  border: 1px solid rgba(168, 138, 255, 0.13);
+  border-radius: 18px;
+  background: linear-gradient(
+    145deg,
+    rgba(30, 27, 55, 0.72),
+    rgba(18, 18, 35, 0.82)
+  );
+  box-shadow: 0 10px 35px rgba(0, 0, 0, 0.12);
+}
+
+.privacy-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.privacy-section-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 7px;
+  color: #eeeaff;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.privacy-section-heading h2 svg {
+  color: #a78bfa;
+}
+
+.privacy-section-heading p {
+  margin: 0;
+  color: #928ca8;
+  font-size: 12px;
+}
+
+/* Memory items */
+
+.privacy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.privacy-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 16px;
+  border: 1px solid rgba(168, 138, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  transition: 0.25s ease;
+}
+
+.privacy-item:hover {
+  border-color: rgba(168, 138, 255, 0.35);
+  background: rgba(139, 92, 246, 0.07);
+  transform: translateY(-2px);
+}
+
+.privacy-item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.privacy-item-info strong {
+  color: #d9ccff;
+  font-size: 13px;
+  text-transform: capitalize;
+}
+
+.privacy-item-info span {
+  color: #aaa5bb;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.privacy-delete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(248, 113, 113, 0.2);
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.08);
+  color: #f87171;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.privacy-delete:hover {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(248, 113, 113, 0.55);
+  transform: scale(1.05);
+}
+
+/* Conversation history */
+
+.privacy-conversation {
+  padding: 18px;
+  border: 1px solid rgba(168, 138, 255, 0.1);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.privacy-conversation-date {
+  margin-bottom: 14px;
+  color: #a78bfa;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.privacy-message {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+}
+
+.privacy-message.user {
+  background: rgba(139, 92, 246, 0.1);
+}
+
+.privacy-message.assistant {
+  background: rgba(59, 130, 246, 0.08);
+}
+
+.privacy-message strong {
+  display: block;
+  margin-bottom: 6px;
+  color: #c4b5fd;
+  font-size: 11px;
+}
+
+.privacy-message.assistant strong {
+  color: #93c5fd;
+}
+
+.privacy-message p {
+  margin: 0;
+  color: #d0ccdc;
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+/* Buttons and status messages */
+
+.privacy-clear-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid rgba(248, 113, 113, 0.25);
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.09);
+  color: #fca5a5;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.privacy-clear-button:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(248, 113, 113, 0.5);
+}
+
+.privacy-clear-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.privacy-status,
+.privacy-empty,
+.privacy-error,
+.privacy-success {
+  padding: 13px 15px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.privacy-status,
+.privacy-empty {
+  color: #aaa5bb;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.privacy-error {
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.2);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.privacy-success {
+  color: #86efac;
+  border: 1px solid rgba(74, 222, 128, 0.2);
+  background: rgba(34, 197, 94, 0.08);
+}
+
+/* Responsive layout */
+
+@media (max-width: 600px) {
+  .privacy-page {
+    padding-top: 5px;
+  }
+
+  .privacy-section {
+    padding: 16px;
+    border-radius: 14px;
+  }
+
+  .privacy-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .privacy-clear-button {
+    width: 100%;
+  }
+
+  .privacy-item {
+    padding: 13px;
+  }
+
+  .privacy-conversation {
+    padding: 13px;
+  }
+}

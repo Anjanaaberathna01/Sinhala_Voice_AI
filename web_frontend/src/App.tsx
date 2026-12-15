@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   Activity, AudioWaveform, Bot, Brain, CheckCircle2,
@@ -7,7 +7,15 @@ import {
   Search, Settings, Shield, Sparkles, Volume2,
   Video, Monitor, X,  Send, Trash2, UserRound, Play,
 } from 'lucide-react'
-import { sendChatMessage } from './services/api'
+import {
+  sendChatMessage,
+  getMemories,
+  deleteMemory,
+  getHistory,
+  clearHistory,
+  type MemoryItem,
+  type ConversationItem,
+} from './services/api'
 import './App.css'
 
 type ChatMessage = {
@@ -45,6 +53,14 @@ function App() {
   const [isTyping, setIsTyping] = useState(false)
   const [voicePreview, setVoicePreview] = useState(false)
   const [privateMode, setPrivateMode] = useState(false)
+  // Memory & Privacy page states
+  const [memories, setMemories] = useState<MemoryItem[]>([])
+  const [conversations, setConversations] = useState<ConversationItem[]>([])
+
+  const [isLoadingPrivacy, setIsLoadingPrivacy] = useState(false)
+  const [privacyError, setPrivacyError] = useState('')
+  const [privacyMessage, setPrivacyMessage] = useState('')
+  const [isClearingHistory, setIsClearingHistory] = useState(false)
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -53,6 +69,38 @@ function App() {
       text: 'ආයුබෝවන්! මම ARIA. අද මම ඔයාට උදව් කරන්නේ කොහොමද?',
     },
   ])
+
+  // Load Memory & Privacy data when the page is opened
+  useEffect(() => {
+    if (activePage !== 'Memory & Privacy') return
+
+    const loadPrivacyData = async () => {
+      setIsLoadingPrivacy(true)
+      setPrivacyError('')
+      setPrivacyMessage('')
+
+      try {
+        const [memoryData, historyData] = await Promise.all([
+          getMemories(),
+          getHistory(50),
+        ])
+
+        setMemories(memoryData.memories)
+        setConversations(historyData.conversations)
+      } catch (error) {
+        const errorMessage =
+          error instanceof Error
+            ? error.message
+            : 'Failed to load privacy data'
+
+        setPrivacyError(errorMessage)
+      } finally {
+        setIsLoadingPrivacy(false)
+      }
+    }
+
+    void loadPrivacyData()
+  }, [activePage])
     
 const handleSendMessage = async () => {
   const message = chatInput.trim()
@@ -544,7 +592,150 @@ const handleClearChat = () => {
               </div>
             </section>
           )}
-          {activePage !== 'Dashboard' && activePage !== 'Chat with ARIA' && (
+          {activePage === 'Memory & Privacy' && (
+            <section className="privacy-page">
+              <div className="privacy-heading">
+                <div className="eyebrow">
+                  <Brain size={14} /> YOUR PERSONAL DATA
+                </div>
+                <h1>Memory <span>& Privacy.</span></h1>
+                <p>Manage what ARIA remembers and review your conversations.</p>
+              </div>
+
+              {isLoadingPrivacy && (
+                <p className="privacy-status">Loading your privacy data...</p>
+              )}
+
+              {privacyError && (
+                <p className="privacy-error">{privacyError}</p>
+              )}
+
+              {privacyMessage && (
+                <p className="privacy-success">{privacyMessage}</p>
+              )}
+
+              <div className="privacy-section">
+                <div className="privacy-section-heading">
+                  <div>
+                    <h2><Brain size={19} /> Saved Memories</h2>
+                    <p>{memories.length} memories stored by ARIA</p>
+                  </div>
+                </div>
+
+                <div className="privacy-list">
+                  {memories.length === 0 ? (
+                    <p className="privacy-empty">No saved memories found.</p>
+                  ) : (
+                    memories.map((memory) => (
+                      <div className="privacy-item" key={memory.id}>
+                        <div className="privacy-item-info">
+                          <strong>{memory.memory_key.replace(/_/g, ' ')}</strong>
+                          <span>{memory.memory_value}</span>
+                        </div>
+
+                        <button
+                          className="privacy-delete"
+                          onClick={async () => {
+                            const confirmed = window.confirm(
+                              'Delete this saved memory?'
+                            )
+
+                            if (!confirmed) return
+
+                            try {
+                              await deleteMemory(memory.id)
+                              setMemories((previous) =>
+                                previous.filter((item) => item.id !== memory.id)
+                              )
+                              setPrivacyMessage('Memory deleted successfully.')
+                              setPrivacyError('')
+                            } catch (error) {
+                              setPrivacyError(
+                                error instanceof Error
+                                  ? error.message
+                                  : 'Failed to delete memory'
+                              )
+                            }
+                          }}
+                          aria-label="Delete memory"
+                        >
+                          <Trash2 size={17} />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="privacy-section">
+                <div className="privacy-section-heading">
+                  <div>
+                    <h2><Activity size={19} /> Conversation History</h2>
+                    <p>{conversations.length} conversations stored</p>
+                  </div>
+
+                  <button
+                    className="privacy-clear-button"
+                    disabled={isClearingHistory || conversations.length === 0}
+                    onClick={async () => {
+                      const confirmed = window.confirm(
+                        'Are you sure you want to clear all conversation history?'
+                      )
+
+                      if (!confirmed) return
+
+                      setIsClearingHistory(true)
+
+                      try {
+                        await clearHistory()
+                        setConversations([])
+                        setPrivacyMessage('Conversation history cleared successfully.')
+                        setPrivacyError('')
+                      } catch (error) {
+                        setPrivacyError(
+                          error instanceof Error
+                            ? error.message
+                            : 'Failed to clear history'
+                        )
+                      } finally {
+                        setIsClearingHistory(false)
+                      }
+                    }}
+                  >
+                    <Trash2 size={16} />
+                    {isClearingHistory ? 'Clearing...' : 'Clear History'}
+                  </button>
+                </div>
+
+                <div className="privacy-list">
+                  {conversations.length === 0 ? (
+                    <p className="privacy-empty">No conversation history found.</p>
+                  ) : (
+                    conversations.map((conversation) => (
+                      <div className="privacy-conversation" key={conversation.id}>
+                        <div className="privacy-conversation-date">
+                          {conversation.created_at}
+                        </div>
+
+                        <div className="privacy-message user">
+                          <strong>You</strong>
+                          <p>{conversation.user_message}</p>
+                        </div>
+
+                        <div className="privacy-message assistant">
+                          <strong>ARIA</strong>
+                          <p>{conversation.assistant_response}</p>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
+          {activePage !== 'Dashboard' &&
+            activePage !== 'Chat with ARIA' &&
+            activePage !== 'Memory & Privacy' && (
             <section className="placeholder-page">
               <div className="placeholder-icon"><Command size={27} /></div>
               <div className="eyebrow">ARIA WORKSPACE</div>
