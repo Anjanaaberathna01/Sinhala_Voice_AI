@@ -1401,3 +1401,132 @@
     padding: 13px;
   }
 }
+
+/* ================================
+   ARIA EMAIL CARDS
+================================ */
+
+.email-list-container {
+  width: 100%;
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.email-list-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 15px;
+  border: 1px solid #49386f;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #292044, #1d1a30);
+  color: #d9c8ff;
+  font-size: 14px;
+}
+
+.email-list-card {
+  padding: 15px;
+  border: 1px solid #302a49;
+  border-radius: 13px;
+  background: #1d1a30;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+  min-width: 0;
+}
+
+.email-list-card:hover {
+  border-color: #8060c9;
+  transform: translateY(-2px);
+}
+
+.email-list-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: #eee8ff;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.email-list-header svg {
+  flex-shrink: 0;
+  color: #b69aff;
+  margin-top: 2px;
+}
+
+.email-list-details {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #171426;
+}
+
+.email-list-details p {
+  margin: 0;
+  color: #aaa2c0;
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.email-list-details strong {
+  color: #d5c9f2;
+  font-weight: 600;
+}
+
+.email-list-snippet {
+  color: #c2bbd2;
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.email-list-card {
+  cursor: pointer;
+}
+
+.email-list-header {
+  list-style: none;
+  cursor: pointer;
+}
+
+.email-list-header::-webkit-details-marker {
+  display: none;
+}
+
+.email-expand-icon {
+  margin-left: auto;
+  color: #a78bfa;
+  font-size: 20px;
+  transition: transform 0.2s ease;
+}
+
+.email-list-card[open] .email-expand-icon {
+  transform: rotate(180deg);
+}
+
+.email-list-card[open] .email-list-snippet {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 500px;
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: 9px;
+  background: #171426;
+}

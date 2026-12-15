@@ -15,24 +15,40 @@ import {
   clearHistory,
   type MemoryItem,
   type ConversationItem,
+  type EmailData,
 } from './services/api'
 import './App.css'
+
+type FileListingData = {
+  total_authorized_folders?: number
+  total_files?: number
+  total_subfolders?: number
+  results?: {
+    folder_path?: string
+    total_files?: number
+    total_folders?: number
+    folders?: string[]
+    files?: string[]
+  }[]
+}
 
 type ChatMessage = {
   id: number
   role: 'user' | 'assistant'
   text: string
   audioBase64?: string
+  fileData?: FileListingData | null
+  emailData?: EmailData | null
 }
 const agents = [
-  { name: 'Task Manager', description: 'Manage your daily tasks', icon: CheckCircle2, color: 'violet' },
-  { name: 'Music Agent', description: 'Control your music library', icon: Music2, color: 'pink' },
-  { name: 'File Manager', description: 'Manage files and folders', icon: Folder, color: 'blue' },
-  { name: 'Document Agent', description: 'Create and read documents', icon: FileText, color: 'orange' },
-  { name: 'Browser Agent', description: 'Browse the web with ARIA', icon: Search, color: 'cyan' },
-  { name: 'YouTube Agent', description: 'Search and play videos', icon: Video, color: 'red' },  
-  { name: 'Windows Control', description: 'Control your PC', icon: Monitor, color: 'green' },
-  { name: 'Email Agent', description: 'Manage your emails', icon: Mail, color: 'purple' },
+  { name: 'Task Manager', backendKey: 'task', description: 'Manage your daily tasks', icon: CheckCircle2, color: 'violet' },
+  { name: 'Music Agent', backendKey: 'music', description: 'Control your music library', icon: Music2, color: 'pink' },
+  { name: 'File Manager', backendKey: 'file', description: 'Manage files and folders', icon: Folder, color: 'blue' },
+  { name: 'Document Agent', backendKey: 'document', description: 'Create and read documents', icon: FileText, color: 'orange' },
+  { name: 'Browser Agent', backendKey: 'browser', description: 'Browse the web with ARIA', icon: Search, color: 'cyan' },
+  { name: 'YouTube Agent', backendKey: 'youtube', description: 'Search and play videos', icon: Video, color: 'red' },
+  { name: 'Windows Control', backendKey: 'windows_control', description: 'Control your PC', icon: Monitor, color: 'green' },
+  { name: 'Email Agent', backendKey: 'email', description: 'Manage your emails', icon: Mail, color: 'purple' },
 ]
 
 const navigation = [
@@ -118,10 +134,17 @@ const handleSendMessage = async () => {
   setIsTyping(true)
 
   try {
+    const selectedAgentKey = agents.find(
+      (agent) => agent.name === selectedAgent,
+    )?.backendKey
+
     const response = await sendChatMessage({
       message,
       voice: voice.toLowerCase() as 'male' | 'female',
       private: privateMode,
+      ...(selectedAgentKey && !privateMode
+        ? { agent: selectedAgentKey }
+        : {}),
     })
 
     if (response.status !== 'success') {
@@ -133,6 +156,8 @@ const handleSendMessage = async () => {
       role: 'assistant',
       text: response.ai_response,
       audioBase64: response.audio_base64,
+      fileData: response.file_data as FileListingData | null,
+      emailData: response.email_data,
     }
 
     setMessages((previous) => [...previous, assistantMessage])
@@ -342,9 +367,11 @@ const handleClearChat = () => {
                     <motion.button
                       key={agent.name}
                       className={`agent-card ${selectedAgent === agent.name ? 'agent-selected' : ''}`}
-                      onClick={() => setSelectedAgent(
-                        selectedAgent === agent.name ? '' : agent.name,
-                      )}
+                      onClick={() => {
+                        setSelectedAgent(agent.name)
+                        setActivePage('Chat with ARIA')
+                        setSidebarOpen(false)
+                      }}
                       initial={{ opacity: 0, y: 12 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: index * 0.045 }}
@@ -421,7 +448,14 @@ const handleClearChat = () => {
                   <div className="eyebrow">
                     <Sparkles size={14} /> YOUR AI COMPANION
                   </div>
-                  <h1>Chat with <span>ARIA.</span></h1>
+                  <h1>
+                    Chat with <span>ARIA.</span>
+                    {selectedAgent && (
+                      <span className="selected-agent-heading">
+                        {' '}— {selectedAgent}
+                      </span>
+                    )}
+                  </h1>
                   <p>Talk naturally in Sinhala, Singlish or English.</p>
                 </div>
 
@@ -496,6 +530,79 @@ const handleClearChat = () => {
                           <div className="chat-bubble">
                             {message.text}
                           </div>
+                          {!isUser && message.fileData?.results?.map((folder, index) => (
+                          <div className="file-list-card" key={`${folder.folder_path}-${index}`}>
+                            <div className="file-list-header">
+                              <Folder size={20} />
+                              <div>
+                                <strong>Authorized Folder</strong>
+                                <p>{folder.folder_path}</p>
+                              </div>
+                            </div>
+
+                            <div className="file-list-summary">
+                              <span>{folder.total_folders ?? 0} Folders</span>
+                              <span>{folder.total_files ?? 0} Files</span>
+                            </div>
+
+                            {folder.folders && folder.folders.length > 0 && (
+                              <div className="file-list-section">
+                                <strong>Folders</strong>
+                                {folder.folders.map((name) => (
+                                  <div className="file-list-item" key={name}>
+                                    <Folder size={16} />
+                                    <span>{name}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {folder.files && folder.files.length > 0 && (
+                              <div className="file-list-section">
+                                <strong>Files</strong>
+                                {folder.files.map((name) => (
+                                  <div className="file-list-item" key={name}>
+                                    <FileText size={16} />
+                                    <span>{name}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                        {!isUser && message.emailData && (
+                          <div className="email-list-container">
+                            <div className="email-list-summary">
+                              <Mail size={20} />
+                              <strong>
+                                Latest {message.emailData.count} Emails
+                              </strong>
+                            </div>
+                            {message.emailData.emails.map((email, index) => (
+                              <details
+                                className="email-list-card"
+                                key={email.id || `${email.subject}-${index}`}
+                              >
+                                <summary className="email-list-header">
+                                  <Mail size={18} />
+                                  <strong>{email.subject || '(No subject)'}</strong>
+                                  <span className="email-expand-icon">⌄</span>
+                                </summary>
+
+                                <div className="email-list-details">
+                                  <p><strong>From:</strong> {email.sender}</p>
+                                  <p><strong>To:</strong> {email.to}</p>
+                                  <p><strong>Date:</strong> {email.date}</p>
+                                </div>
+                                <div className="email-list-snippet">
+                                  {email.body || email.snippet || 'No email content available.'}
+                                </div>
+                              </details>
+                            ))}
+
+                          </div>
+                        )}
+
                           {!isUser && message.audioBase64 && (
                           <button
                             className="chat-audio-button"
@@ -745,21 +852,35 @@ const handleClearChat = () => {
                 in the next implementation stages.
               </p>
               {activePage === 'AI Agents' && (
-                <div className="agent-grid placeholder-agents">
-                  {agents.map((agent) => {
-                    const Icon = agent.icon
-                    return (
-                      <div className="agent-card" key={agent.name}>
-                        <div className={`agent-icon ${agent.color}`}><Icon size={21} /></div>
-                        <div className="agent-card-text">
-                          <strong>{agent.name}</strong>
-                          <span>{agent.description}</span>
-                        </div>
+              <div className="agent-grid placeholder-agents">
+                {agents.map((agent) => {
+                  const Icon = agent.icon
+
+                  return (
+                    <div
+                      className="agent-card"
+                      key={agent.name}
+                      onClick={() => {
+                        setSelectedAgent(agent.name)
+                        setActivePage('Chat with ARIA')
+                        setSidebarOpen(false)
+                      }}
+                      role="button"
+                      tabIndex={0}
+                    >
+                      <div className={`agent-icon ${agent.color}`}>
+                        <Icon size={21} />
                       </div>
-                    )
-                  })}
-                </div>
-              )}
+
+                      <div className="agent-card-text">
+                        <strong>{agent.name}</strong>
+                        <span>{agent.description}</span>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
             </section>
           )}
         </div>

@@ -5,6 +5,24 @@ export type ChatRequest = {
   message: string
   voice: 'male' | 'female'
   private: boolean
+  agent?: string
+}
+
+
+export type EmailItem = {
+  id: string
+  thread_id: string
+  sender: string
+  to: string
+  subject: string
+  date: string
+  snippet: string
+  body: string
+}
+
+export type EmailData = {
+  count: number
+  emails: EmailItem[]
 }
 
 export type ChatResponse = {
@@ -12,6 +30,7 @@ export type ChatResponse = {
   user_message: string
   ai_response: string
   file_data: unknown | null
+  email_data: EmailData | null
   voice: 'male' | 'female'
   audio_format: 'wav'
   audio_base64: string
@@ -23,6 +42,7 @@ export type ChatResponse = {
     total_seconds: number
   }
 }
+
 
 export async function sendChatMessage(
   data: ChatRequest

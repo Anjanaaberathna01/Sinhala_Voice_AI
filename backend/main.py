@@ -115,6 +115,7 @@ class ChatRequest(BaseModel):
     message: str
     voice: str = "female"
     private: bool = False
+    agent: str | None = None
 
 class FileBrowseRequest(BaseModel):
     folder_path: str
@@ -600,17 +601,31 @@ async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
 
                 ai_response = result["message"]
 
-            # STEP 6: Automatic Agent Classification and Routing
+            
+            # STEP 6: Manual Agent Selection and Automatic Routing
             else:
 
                 if not req.private:
 
-                    classification = await run_in_threadpool(
-                        orchestrator.classify_agent,
-                        user_message
-                    )
+                    # Validate manually selected agent
+                    if req.agent is not None and req.agent not in orchestrator.agents:
+                        raise HTTPException(
+                            400,
+                            "Invalid agent selected"
+                        )
 
-                    selected_agent = classification.get("agent", "none")
+                    # Use manually selected agent if provided
+                    if req.agent is not None:
+                        selected_agent = req.agent
+
+                    # Otherwise use automatic classification
+                    else:
+                        classification = await run_in_threadpool(
+                            orchestrator.classify_agent,
+                            user_message
+                        )
+
+                        selected_agent = classification.get("agent", "none")
 
                     if selected_agent in orchestrator.agents:
 
@@ -720,6 +735,17 @@ async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
                 if (
                     isinstance(agent_result, dict)
                     and agent_result.get("intent") == "list_all_authorized_files"
+                )
+                else None
+            ),
+            "email_data": (
+                {
+                    "count": agent_result.get("count", 0),
+                    "emails": agent_result.get("emails", [])
+                }
+                if (
+                    isinstance(agent_result, dict)
+                    and isinstance(agent_result.get("emails"), list)
                 )
                 else None
             ),
