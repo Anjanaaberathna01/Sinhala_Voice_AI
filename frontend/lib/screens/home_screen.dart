@@ -49,11 +49,11 @@ class HomeScreen extends StatelessWidget {
                     border: Border.all(color: AriaColors.violet.fade(.8), width: 1.5),
                     color: Colors.white.fade(.06),
                   ),
-                  child: ClipOval(
+                  child: const ClipOval(
                     child: FittedBox(
                       fit: BoxFit.cover,
-                      alignment: const Alignment(0, -.7),
-                      child: const AriaRobot(size: 140, animate: false),
+                      alignment: Alignment(0, -.7),
+                      child: AriaRobot(size: 140, animate: false),
                     ),
                   ),
                 ),

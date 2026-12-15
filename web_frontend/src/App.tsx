@@ -1,0 +1,520 @@
+import { useState } from 'react'
+import { motion } from 'framer-motion'
+import {
+  Activity, AudioWaveform, Bot, Brain, CheckCircle2,
+  ChevronRight, CircleHelp, Command, FileText, Folder,
+  LayoutDashboard, Mail, Menu, Mic, Music2,
+  Search, Settings, Shield, Sparkles, Volume2,
+  Video, Monitor, X,  Send, Trash2, UserRound,
+} from 'lucide-react'
+import './App.css'
+
+type ChatMessage = {
+  id: number
+  role: 'user' | 'assistant'
+  text: string
+}
+const agents = [
+  { name: 'Task Manager', description: 'Manage your daily tasks', icon: CheckCircle2, color: 'violet' },
+  { name: 'Music Agent', description: 'Control your music library', icon: Music2, color: 'pink' },
+  { name: 'File Manager', description: 'Manage files and folders', icon: Folder, color: 'blue' },
+  { name: 'Document Agent', description: 'Create and read documents', icon: FileText, color: 'orange' },
+  { name: 'Browser Agent', description: 'Browse the web with ARIA', icon: Search, color: 'cyan' },
+  { name: 'YouTube Agent', description: 'Search and play videos', icon: Video, color: 'red' },  
+  { name: 'Windows Control', description: 'Control your PC', icon: Monitor, color: 'green' },
+  { name: 'Email Agent', description: 'Manage your emails', icon: Mail, color: 'purple' },
+]
+
+const navigation = [
+  { name: 'Dashboard', icon: LayoutDashboard },
+  { name: 'Chat with ARIA', icon: AudioWaveform },
+  { name: 'AI Agents', icon: Bot },
+  { name: 'Memory & Privacy', icon: Brain },
+  { name: 'Settings', icon: Settings },
+]
+
+function App() {
+  const [activePage, setActivePage] = useState('Dashboard')
+  const [selectedAgent, setSelectedAgent] = useState('')
+  const [voice, setVoice] = useState('Female')
+  const [listeningPreview, setListeningPreview] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [chatInput, setChatInput] = useState('')
+  const [isTyping, setIsTyping] = useState(false)
+  const [voicePreview, setVoicePreview] = useState(false)
+
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      id: 1,
+      role: 'assistant',
+      text: 'ආයුබෝවන්! මම ARIA. අද මම ඔයාට උදව් කරන්නේ කොහොමද?',
+    },
+  ])
+    const handleSendMessage = () => {
+    const message = chatInput.trim()
+
+    if (!message || isTyping) return
+
+    const userMessage: ChatMessage = {
+      id: Date.now(),
+      role: 'user',
+      text: message,
+    }
+
+    setMessages((previous) => [...previous, userMessage])
+    setChatInput('')
+    setIsTyping(true)
+
+    setTimeout(() => {
+      const assistantMessage: ChatMessage = {
+        id: Date.now() + 1,
+        role: 'assistant',
+        text: 'ඔව්! මම ARIA. මේ දැනට Chat UI preview එකක්. Backend connection එක එකතු කළාම ඔයාගේ commands වලට සැබෑ AI responses ලබා දෙන්න පුළුවන්.',
+      }
+
+      setMessages((previous) => [...previous, assistantMessage])
+      setIsTyping(false)
+    }, 1200)
+  }
+
+  const handleClearChat = () => {
+    setMessages([
+      {
+        id: Date.now(),
+        role: 'assistant',
+        text: 'Chat එක අලුතින් පටන් ගමු! මම ඔයාට උදව් කරන්න සූදානම්.',
+      },
+    ])
+    setIsTyping(false)
+  }
+  const selectedAgentInfo = agents.find(
+    (agent) => agent.name === selectedAgent,
+  )
+
+  return (
+    <div className="app-shell">
+      <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
+        <div className="brand">
+          <div className="brand-icon">
+            <Sparkles size={23} />
+          </div>
+          <div>
+            <h2>ARIA<span>.</span></h2>
+            <p>PERSONAL AI ASSISTANT</p>
+          </div>
+          <button className="mobile-close" onClick={() => setSidebarOpen(false)}>
+            <X size={20} />
+          </button>
+        </div>
+
+        <div className="workspace-label">WORKSPACE</div>
+
+        <nav className="nav-list">
+          {navigation.map((item) => {
+            const Icon = item.icon
+            return (
+              <button
+                key={item.name}
+                className={`nav-item ${activePage === item.name ? 'active' : ''}`}
+                onClick={() => {
+                  setActivePage(item.name)
+                  setSidebarOpen(false)
+                  setSelectedAgent('')
+                }}
+              >
+                <Icon size={19} />
+                <span>{item.name}</span>
+                {activePage === item.name && <div className="nav-indicator" />}
+              </button>
+            )
+          })}
+        </nav>
+
+        <div className="sidebar-bottom">
+          <div className="privacy-card">
+            <Shield size={19} />
+            <div>
+              <strong>Private by design</strong>
+              <p>Your assistant, your data.</p>
+            </div>
+          </div>
+          <div className="profile">
+            <div className="profile-avatar">A</div>
+            <div className="profile-info">
+              <strong>ARIA User</strong>
+              <span>Personal Workspace</span>
+            </div>
+            <CircleHelp size={18} className="help-icon" />
+          </div>
+        </div>
+      </aside>
+
+      {sidebarOpen && (
+        <button
+          className="sidebar-overlay"
+          aria-label="Close sidebar"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      <main className="main-area">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button className="menu-button" onClick={() => setSidebarOpen(true)}>
+              <Menu size={21} />
+            </button>
+            <div className="breadcrumb">Workspace <ChevronRight size={14} /> <strong>{activePage}</strong></div>
+          </div>
+          <div className="topbar-right">
+            <div className="system-status">
+              <span className="status-dot" />
+              UI Preview
+            </div>
+            <button className="icon-button" title="Settings" onClick={() => setActivePage('Settings')}>
+              <Settings size={19} />
+            </button>
+            <div className="top-avatar">A</div>
+          </div>
+        </header>
+
+        <div className="page-content">
+          {activePage === 'Dashboard' && (
+            <>
+              <section className="welcome-row">
+                <div>
+                  <div className="eyebrow"><Sparkles size={14} /> YOUR PERSONAL AI</div>
+                  <h1>Welcome back<span>,</span><br />let's make things happen.</h1>
+                  <p className="welcome-description">
+                    Your personal Sinhala AI assistant is ready to help.
+                  </p>
+                </div>
+                <div className="date-chip"><Activity size={15} /> ARIA WORKSPACE</div>
+              </section>
+
+              <section className="hero-panel">
+                <div className="hero-copy">
+                  <div className="online-label"><span className="status-dot" /> ARIA SYSTEM</div>
+                  <h2>Your world.<br /><span>Your intelligence.</span></h2>
+                  <p>
+                    Talk naturally in Sinhala, Singlish or English.
+                    Your personal AI assistant is here.
+                  </p>
+                  <button
+                    className={`primary-button ${listeningPreview ? 'listening' : ''}`}
+                    onClick={() => setListeningPreview(!listeningPreview)}
+                  >
+                    <Mic size={17} />
+                    {listeningPreview ? 'Stop listening preview' : 'Try voice interaction'}
+                  </button>
+                  <span className="preview-note">
+                    Visual preview only · Microphone integration coming next
+                  </span>
+                </div>
+
+                <div className="orb-stage">
+                  <div className={`orb-glow ${listeningPreview ? 'orb-active' : ''}`} />
+                  <motion.div
+                    className={`aria-orb ${listeningPreview ? 'orb-listening' : ''}`}
+                    animate={{
+                      y: [0, -12, 0],
+                      scale: listeningPreview ? [1, 1.06, 1] : [1, 1.025, 1],
+                    }}
+                    transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
+                  >
+                    <div className="orb-inner">
+                      <div className="orb-core" />
+                      <div className="orb-ring ring-one" />
+                      <div className="orb-ring ring-two" />
+                      <div className="orb-ring ring-three" />
+                      <Sparkles className="orb-spark spark-one" size={19} />
+                      <Sparkles className="orb-spark spark-two" size={13} />
+                    </div>
+                  </motion.div>
+                  <div className="orb-caption">
+                    <span className="orb-caption-dot" />
+                    {listeningPreview ? 'LISTENING PREVIEW' : 'ARIA IS READY'}
+                  </div>
+                </div>
+              </section>
+
+              <section className="section-heading">
+                <div>
+                  <div className="eyebrow">CAPABILITIES</div>
+                  <h2>Your AI agents</h2>
+                  <p>Eight specialized agents in your personal assistant.</p>
+                </div>
+                <button className="text-button" onClick={() => setActivePage('AI Agents')}>
+                  View all <ChevronRight size={16} />
+                </button>
+              </section>
+
+              <section className="agent-grid">
+                {agents.map((agent, index) => {
+                  const Icon = agent.icon
+                  return (
+                    <motion.button
+                      key={agent.name}
+                      className={`agent-card ${selectedAgent === agent.name ? 'agent-selected' : ''}`}
+                      onClick={() => setSelectedAgent(
+                        selectedAgent === agent.name ? '' : agent.name,
+                      )}
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: index * 0.045 }}
+                      whileHover={{ y: -4 }}
+                    >
+                      <div className={`agent-icon ${agent.color}`}><Icon size={21} /></div>
+                      <div className="agent-card-text">
+                        <strong>{agent.name}</strong>
+                        <span>{agent.description}</span>
+                      </div>
+                      <ChevronRight size={17} className="agent-arrow" />
+                    </motion.button>
+                  )
+                })}
+              </section>
+
+              {selectedAgentInfo && (
+                <div className="selection-panel">
+                  <div>
+                    <strong>{selectedAgentInfo.name}</strong>
+                    <p>{selectedAgentInfo.description}. Backend action integration is the next stage.</p>
+                  </div>
+                  <button onClick={() => setSelectedAgent('')} aria-label="Close agent details">
+                    <X size={18} />
+                  </button>
+                </div>
+              )}
+
+              <section className="bottom-grid">
+                <div className="content-card voice-card">
+                  <div className="card-heading">
+                    <div>
+                      <div className="eyebrow">PERSONALIZATION</div>
+                      <h3>Voice preferences</h3>
+                    </div>
+                    <Volume2 size={20} className="muted-icon" />
+                  </div>
+                  <p>Choose how ARIA will speak to you.</p>
+                  <div className="voice-options">
+                    {['Female', 'Male'].map((option) => (
+                      <button
+                        key={option}
+                        className={`voice-option ${voice === option ? 'voice-active' : ''}`}
+                        onClick={() => setVoice(option)}
+                      >
+                        <AudioWaveform size={17} />
+                        {option}
+                        {voice === option && <CheckCircle2 size={16} />}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="preview-note">Saved locally in this page preview only.</span>
+                </div>
+
+                <div className="content-card privacy-summary">
+                  <div className="card-heading">
+                    <div>
+                      <div className="eyebrow">YOUR CONTROL</div>
+                      <h3>Privacy first</h3>
+                    </div>
+                    <Shield size={20} className="muted-icon" />
+                  </div>
+                  <p>Your personal assistant is designed around privacy and control.</p>
+                  <div className="privacy-feature"><CheckCircle2 size={16} /> Private chat mode</div>
+                  <div className="privacy-feature"><CheckCircle2 size={16} /> Authorized folder access</div>
+                </div>
+              </section>
+            </>
+          )}
+                    {activePage === 'Chat with ARIA' && (
+            <section className="chat-page">
+              <div className="chat-heading">
+                <div>
+                  <div className="eyebrow">
+                    <Sparkles size={14} /> YOUR AI COMPANION
+                  </div>
+                  <h1>Chat with <span>ARIA.</span></h1>
+                  <p>Talk naturally in Sinhala, Singlish or English.</p>
+                </div>
+
+                <button
+                  className="chat-clear-button"
+                  onClick={handleClearChat}
+                  disabled={isTyping}
+                >
+                  <Trash2 size={17} />
+                  Clear chat
+                </button>
+              </div>
+
+              <div className="chat-window">
+                <div className="chat-window-header">
+                  <div className="chat-aria-profile">
+                    <div className="chat-aria-avatar">
+                      <Sparkles size={20} />
+                    </div>
+                    <div>
+                      <strong>ARIA Assistant</strong>
+                      <span>
+                        <i className="status-dot" /> Online · UI Preview
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="chat-header-icon">
+                    <Shield size={19} />
+                  </div>
+                </div>
+
+                <div className="chat-messages">
+                  {messages.map((message) => {
+                    const isUser = message.role === 'user'
+
+                    return (
+                      <motion.div
+                        key={message.id}
+                        className={`chat-message ${isUser ? 'user-message' : 'assistant-message'}`}
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                      >
+                        <div className="chat-message-avatar">
+                          {isUser ? (
+                            <UserRound size={18} />
+                          ) : (
+                            <Sparkles size={18} />
+                          )}
+                        </div>
+
+                        <div className="chat-message-content">
+                          <span className="chat-sender">
+                            {isUser ? 'You' : 'ARIA'}
+                          </span>
+                          <div className="chat-bubble">
+                            {message.text}
+                          </div>
+                        </div>
+                      </motion.div>
+                    )
+                  })}
+
+                  {isTyping && (
+                    <div className="chat-message assistant-message">
+                      <div className="chat-message-avatar">
+                        <Sparkles size={18} />
+                      </div>
+                      <div className="chat-message-content">
+                        <span className="chat-sender">ARIA</span>
+                        <div className="chat-bubble typing-bubble">
+                          <span />
+                          <span />
+                          <span />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="chat-composer-area">
+                  <div className="chat-composer">
+                    <input
+                      type="text"
+                      value={chatInput}
+                      onChange={(event) => setChatInput(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          handleSendMessage()
+                        }
+                      }}
+                      placeholder="Message ARIA... / ARIA ට කතා කරන්න..."
+                      aria-label="Message ARIA"
+                    />
+
+                    <button
+                      className={`chat-mic-button ${voicePreview ? 'voice-preview-active' : ''}`}
+                      onClick={() => setVoicePreview(!voicePreview)}
+                      title="Voice preview"
+                    >
+                      <Mic size={19} />
+                    </button>
+
+                    <button
+                      className="chat-send-button"
+                      onClick={handleSendMessage}
+                      disabled={!chatInput.trim() || isTyping}
+                      title="Send message"
+                    >
+                      <Send size={18} />
+                    </button>
+                  </div>
+
+                  <div className="chat-composer-footer">
+                    <span>
+                      {voicePreview
+                        ? 'Voice preview active · Microphone not connected'
+                        : 'ARIA can understand Sinhala, Singlish & English'}
+                    </span>
+                    <span>Enter to send</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="chat-audio-preview">
+                <div className="audio-preview-icon">
+                  <Volume2 size={20} />
+                </div>
+                <div className="audio-preview-text">
+                  <strong>ARIA Voice Response</strong>
+                  <span>Audio playback will be available after backend integration.</span>
+                </div>
+                <div className="audio-wave">
+                  {Array.from({ length: 18 }).map((_, index) => (
+                    <span
+                      key={index}
+                      style={{ height: `${8 + ((index * 13) % 22)}px` }}
+                    />
+                  ))}
+                </div>
+              </div>
+            </section>
+          )}
+          {activePage !== 'Dashboard' && activePage !== 'Chat with ARIA' && (
+            <section className="placeholder-page">
+              <div className="placeholder-icon"><Command size={27} /></div>
+              <div className="eyebrow">ARIA WORKSPACE</div>
+              <h1>{activePage}</h1>
+              <p>
+                This section will be connected to your existing ARIA backend
+                in the next implementation stages.
+              </p>
+              {activePage === 'AI Agents' && (
+                <div className="agent-grid placeholder-agents">
+                  {agents.map((agent) => {
+                    const Icon = agent.icon
+                    return (
+                      <div className="agent-card" key={agent.name}>
+                        <div className={`agent-icon ${agent.color}`}><Icon size={21} /></div>
+                        <div className="agent-card-text">
+                          <strong>{agent.name}</strong>
+                          <span>{agent.description}</span>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+
+        <footer className="footer">
+          <span><Sparkles size={13} /> ARIA · PERSONAL AI ASSISTANT</span>
+          <span>Built for your world <span className="footer-heart">♥</span></span>
+        </footer>
+      </main>
+    </div>
+  )
+}
+
+export default App
