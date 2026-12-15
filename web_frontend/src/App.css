@@ -1057,3 +1057,47 @@
   background: rgba(139, 92, 246, 0.25);
   border-color: #a88aff;
 }
+
+.chat-private-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #c4b5fd;
+  font-size: 13px;
+}
+
+.private-switch {
+  width: 42px;
+  height: 23px;
+  padding: 3px;
+  border: 1px solid rgba(168, 138, 255, 0.4);
+  border-radius: 20px;
+  background: rgba(100, 100, 120, 0.3);
+  cursor: pointer;
+  transition: 0.25s ease;
+}
+
+.private-switch-knob {
+  display: block;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #aaa;
+  transition: 0.25s ease;
+}
+
+.private-switch.active {
+  background: rgba(139, 92, 246, 0.45);
+  border-color: #a78bfa;
+}
+
+.private-switch.active .private-switch-knob {
+  transform: translateX(18px);
+  background: #c4b5fd;
+}
+
+.private-status {
+  min-width: 24px;
+  font-size: 11px;
+  font-weight: 700;
+}

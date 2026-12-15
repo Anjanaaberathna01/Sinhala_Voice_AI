@@ -44,6 +44,7 @@ function App() {
   const [chatInput, setChatInput] = useState('')
   const [isTyping, setIsTyping] = useState(false)
   const [voicePreview, setVoicePreview] = useState(false)
+  const [privateMode, setPrivateMode] = useState(false)
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -72,7 +73,7 @@ const handleSendMessage = async () => {
     const response = await sendChatMessage({
       message,
       voice: voice.toLowerCase() as 'male' | 'female',
-      private: false,
+      private: privateMode,
     })
 
     if (response.status !== 'success') {
@@ -400,8 +401,24 @@ const handleClearChat = () => {
                     </div>
                   </div>
 
-                  <div className="chat-header-icon">
-                    <Shield size={19} />
+                  <div className="chat-private-toggle">
+                    <Shield size={18} />
+
+                    <span>Private Mode</span>
+
+                    <button
+                      type="button"
+                      className={`private-switch ${privateMode ? 'active' : ''}`}
+                      onClick={() => setPrivateMode((previous) => !previous)}
+                      aria-label="Toggle Private Mode"
+                      aria-pressed={privateMode}
+                    >
+                      <span className="private-switch-knob" />
+                    </button>
+
+                    <span className="private-status">
+                      {privateMode ? 'ON' : 'OFF'}
+                    </span>
                   </div>
                 </div>
 
